@@ -2,42 +2,46 @@
 
 ## Where AI is used
 
-BriefReady uses Google Gemini for two tasks:
+BriefReady uses Google Gemini as its primary AI provider and Groq as an automatic secondary provider for two tasks:
 
 1. **Request analysis.** Label the client's request as Confirmed, Unclear, Missing or Excluded and propose an exact supporting quote.
 2. **Reply reading.** Compare the client's reply with the current decisions and propose changes with an exact quote, a reason and any warnings.
 
 AI does not choose the final scope. It proposes. The freelancer approves, edits or rejects every proposal.
 
-## Models
+## Models and provider flow
 
 The backend defaults to:
 
-- Primary: `gemini-3.8-flash`
-- Fallback: `gemini-3.5-flash-lite`
+- Primary provider: Gemini
+- Gemini models: `gemini-3.8-flash`, then `gemini-3.5-flash-lite` in Gemini-only mode
+- Secondary provider: Groq
+- Groq model: `openai/gpt-oss-20b`
 
-Both names are configurable with `GEMINI_MODEL` and `GEMINI_FALLBACK_MODEL`. Model availability can differ by Google account, project and region. If a model is unavailable, the request fails into the labelled fallback path rather than pretending a result is fresh.
+Provider selection is configurable with `AI_PRIMARY_PROVIDER`, `AI_FALLBACK_PROVIDER`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` and `GROQ_MODEL`. At most three calls are made: the primary provider once, then the fallback provider twice. If Gemini fails, the same request is sent to Groq. Model availability and free-tier limits can differ by account and region and are controlled by the external providers.
+
+Groq is optional. If `GROQ_API_KEY` is absent, Gemini-only mode keeps working. If Gemini is not configured and Groq is, Groq is used. If neither provider is configured, `LLM_MODE=auto` uses the labelled rules engine. `LLM_MODE=gemini` forces the AI path for legacy setups and returns an honest error when no provider is configured.
 
 ## What is sent
 
-For analysis, the request text is sent to Google Gemini.
+For analysis, the request text is sent to Google Gemini, and to Groq only if Gemini fails.
 
-For reply reading, the original request, the client reply and a short summary of the current decisions (decision key, status and value) are sent.
+For reply reading, the original request, the client reply and a short summary of the current decisions (decision key, status and value) are sent to the active provider.
 
 The app does not send saved briefs, browser history, account data or files. There are no accounts.
 
 The input carries this warning:
 
-> Your text is sent to Google Gemini. Don't paste confidential or personal details.
+> Your text is sent to Google Gemini or Groq only when you press check. Don't paste confidential or personal details.
 
 ## What is not sent
 
-- No Gemini API key is sent to the browser.
+- No Gemini or Groq API key is sent to the browser.
 - No request or reply text is written to application logs.
 - No request or reply text is stored in a database.
 - No analytics or advertising SDK is used.
 
-Google's handling of API inputs is governed by Google's own API terms and data-processing terms for the Google Cloud project that owns the key. Review those terms before using the app with a client's text.
+Google's handling of API inputs is governed by Google's API terms and data-processing terms for the Google Cloud project that owns the key. Groq's handling is governed by Groq's API terms. Review those terms before using the app with a client's text.
 
 ## Guardrails after generation
 
@@ -57,19 +61,23 @@ These checks catch fabricated quotes and unsupported confirmation. They do not p
 
 ## Rules mode
 
-When Gemini is not configured, or when `LLM_MODE=rules` is set, the API uses a deterministic rules engine. The UI labels the result as rule-based, not AI.
+When no AI provider is configured, or when `LLM_MODE=rules` is set, the API uses a deterministic rules engine. The UI labels the result as rule-based, not AI.
 
-The three built-in samples can return a saved rule-based result when Gemini is unavailable. That result is labelled as a saved sample, not a fresh AI call.
+In explicit rules mode, the three built-in samples can return a saved rule-based result. That result is labelled as a saved sample, not a fresh AI call.
+
+Normal AI requests never fall back to rules, samples, mocks or cached results. If both Gemini and Groq fail, the API returns `AI_UNAVAILABLE`, keeps the user's text and offers a retry or manual editing.
 
 Rules mode is intentionally conservative. It is useful for local demos, tests and offline use. It does not understand arbitrary language as well as a model.
 
 ## Failure behaviour
 
 - Each model attempt has a timeout, 25 seconds by default.
-- The API makes up to three attempts: primary, then the fallback model twice. Temporary 503, 429, timeout and network failures wait briefly before retrying.
-- If Gemini fails, the user's text is kept and the UI offers a retry or manual editing.
-- If the request is one of the three samples, a saved rule-based result can be shown with an explicit label.
-- No failure message claims that a failed AI call succeeded.
+- The API makes at most three attempts: the primary provider once, then the fallback provider twice.
+- Temporary 408/425/429/500/502/503/504 responses, timeouts and network failures are retried with exponential backoff, jitter and `Retry-After` support. Permanent authentication, configuration and schema failures are not retried indefinitely.
+- Invalid JSON and failed Zod validation are recorded as failures and never presented as a successful analysis.
+- Both providers receive the same prompts and expected JSON structure. The complete structure is enforced by the existing Zod schema after parsing.
+- If both providers fail, the user's text is kept and the UI offers a retry or manual editing.
+- No failure message claims that a failed AI call succeeded, and no sample is substituted for a normal AI request.
 
 ## Human responsibility
 
@@ -87,6 +95,8 @@ BriefReady produces a scope receipt, not a contract and not legal advice. The fr
 - The checklist is a general web-project checklist, not a substitute for professional judgement.
 - Quote checks verify presence, not meaning.
 - Model output can vary between runs even at low temperature.
+- Free-tier rate limits and model availability are external constraints controlled by Google and Groq and can change without notice.
+- A provider may reject the structured-output schema; that attempt is recorded and the fallback policy applies. Zod remains the final validation gate.
 - The app has no server-side audit trail; the ledger and saved briefs live in the browser.
 - The saved brief is lost if browser site data is cleared.
 
@@ -100,4 +110,4 @@ These are not current features:
 
 ## Verification
 
-Backend tests cover quote validation, hedge and negation rules, the required demo statuses, conflicts, bare affirmation, saved-sample labels and route contracts. Frontend tests cover deterministic ranking, checklist blockers, ledger entries, brief generation and the store's pending-proposal guard.
+Backend tests cover quote validation, hedge and negation rules, the required demo statuses, conflicts, bare affirmation, saved-sample labels, route contracts, provider success and fallback, invalid JSON, Zod rejection, timeouts, rate limiting, missing configuration, provider metadata and the no-mock failure path. Frontend tests cover deterministic ranking, checklist blockers, ledger entries, provider labels, API schemas, brief generation and the store's pending-proposal guard. Mocked provider tests do not prove a live external API call.

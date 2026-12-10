@@ -34,11 +34,13 @@ const forkOptionSchema = z.object({
   workImpact: z.string(),
 });
 
+const engineSchema = z.enum(["gemini", "groq", "rules"]);
+
 const forkCardSchema = z.object({
   decisionKey: z.enum(decisionKeys),
   question: z.string(),
   options: z.tuple([forkOptionSchema, forkOptionSchema]),
-  source: z.enum(["gemini", "rules", "template"]),
+  source: z.enum(["gemini", "groq", "rules", "template"]),
 });
 
 const proposalSchema = z.object({
@@ -53,13 +55,15 @@ const proposalSchema = z.object({
   conflict: z.boolean(),
   followUp: z.string().nullable(),
   rejectedPrior: z.boolean(),
-  source: z.enum(["gemini", "rules"]),
+  source: engineSchema,
   createdAt: z.string(),
 });
 
 const analysisResponseSchema = z.object({
-  engine: z.enum(["gemini", "rules"]),
+  engine: engineSchema,
+  provider: engineSchema,
   model: z.string().optional(),
+  attempts: z.number().int().nonnegative(),
   saved: z.boolean(),
   requirements: z.array(requirementSchema),
   vagueTerms: z.array(vagueTermSchema),
@@ -69,8 +73,10 @@ const analysisResponseSchema = z.object({
 });
 
 const replyResponseSchema = z.object({
-  engine: z.enum(["gemini", "rules"]),
+  engine: engineSchema,
+  provider: engineSchema,
   model: z.string().optional(),
+  attempts: z.number().int().nonnegative(),
   saved: z.boolean(),
   proposals: z.array(proposalSchema),
   notice: z.string(),
@@ -89,9 +95,22 @@ const errorResponseSchema = z.object({
 const healthResponseSchema = z.object({
   ok: z.boolean(),
   aiConfigured: z.boolean(),
-  mode: z.enum(["gemini", "rules"]),
+  mode: engineSchema,
+  provider: engineSchema,
+  fallbackProvider: engineSchema.nullable(),
   model: z.string(),
-  fallbackModel: z.string(),
+  fallbackModel: z.string().nullable(),
+  providers: z.object({
+    gemini: z.object({
+      configured: z.boolean(),
+      model: z.string(),
+      fallbackModel: z.string(),
+    }),
+    groq: z.object({
+      configured: z.boolean(),
+      model: z.string(),
+    }),
+  }),
   savedSamples: z.number(),
   now: z.string(),
 });

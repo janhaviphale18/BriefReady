@@ -58,7 +58,7 @@ export interface ForkOption {
   workImpact: string;
 }
 
-export type Engine = "gemini" | "rules";
+export type Engine = "gemini" | "groq" | "rules";
 
 export interface ForkCard {
   decisionKey: DecisionKey;
@@ -161,7 +161,9 @@ export interface SavedBrief {
 
 export interface AnalysisResponse {
   engine: Engine;
+  provider: Engine;
   model?: string;
+  attempts: number;
   saved: boolean;
   requirements: Requirement[];
   vagueTerms: VagueTerm[];
@@ -172,7 +174,9 @@ export interface AnalysisResponse {
 
 export interface ReplyResponse {
   engine: Engine;
+  provider: Engine;
   model?: string;
+  attempts: number;
   saved: boolean;
   proposals: Proposal[];
   notice: string;
@@ -183,8 +187,14 @@ export interface HealthResponse {
   ok: boolean;
   aiConfigured: boolean;
   mode: Engine;
+  provider: Engine;
+  fallbackProvider: Engine | null;
   model: string;
-  fallbackModel: string;
+  fallbackModel: string | null;
+  providers: {
+    gemini: { configured: boolean; model: string; fallbackModel: string };
+    groq: { configured: boolean; model: string };
+  };
   savedSamples: number;
   now: string;
 }

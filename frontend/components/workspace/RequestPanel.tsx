@@ -83,7 +83,7 @@ export function RequestPanel({
         <div className="rounded-xl border border-ink/10 bg-fog p-3">
           <p className="flex items-start gap-2 text-[11px] leading-relaxed text-ink/60" id="request-privacy">
             <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            Your text is sent to Google Gemini. Don&apos;t paste confidential or personal details.
+            Your text is sent to Google Gemini or Groq only when you press check. Don&apos;t paste confidential or personal details.
           </p>
         </div>
         <button

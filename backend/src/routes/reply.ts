@@ -3,7 +3,7 @@ import { replyRequestSchema } from "../schemas/index.js";
 import { HttpError } from "../middleware/errors.js";
 import { aiMode } from "../config.js";
 import { readReplyRules, replyNotice } from "../domain/rules.js";
-import { generateJson } from "../llm/client.js";
+import { generateJson, LlmUnavailableError } from "../llm/client.js";
 import { replyJsonSchema } from "../llm/jsonSchema.js";
 import { replySystemPrompt, replyUserPrompt } from "../llm/prompts.js";
 import { replyDraftSchema } from "../schemas/index.js";
@@ -29,6 +29,8 @@ replyRouter.post("/", async (request, response) => {
   if (isBareAffirmation(reply)) {
     response.json({
       engine: aiMode,
+      provider: aiMode,
+      attempts: 0,
       saved: false,
       proposals: [],
       notice: "A bare yes changes nothing. Ask the client to state which outcome they agree to.",
@@ -41,6 +43,8 @@ replyRouter.post("/", async (request, response) => {
     const proposals = readReplyRules(reply, requirements);
     response.json({
       engine: "rules",
+      provider: "rules",
+      attempts: 0,
       saved: false,
       proposals,
       notice: replyNotice(proposals),
@@ -56,10 +60,12 @@ replyRouter.post("/", async (request, response) => {
       schema: replyDraftSchema,
       jsonSchema: replyJsonSchema,
     });
-    const result = validateReply(reply, requirements, generated.data, "gemini");
+    const result = validateReply(reply, requirements, generated.data, generated.provider);
     response.json({
-      engine: "gemini",
+      engine: generated.engine,
+      provider: generated.provider,
       model: generated.model,
+      attempts: generated.attempts,
       saved: false,
       proposals: result.proposals,
       notice: result.notice,
@@ -68,11 +74,26 @@ replyRouter.post("/", async (request, response) => {
   } catch (error) {
     console.warn("Reply read unavailable", {
       name: error instanceof Error ? error.name : "unknown",
+      attempts: error instanceof LlmUnavailableError ? error.attempts : 0,
+      diagnostics:
+        error instanceof LlmUnavailableError
+          ? error.diagnostics.map((item) => ({
+              provider: item.provider,
+              model: item.model,
+              attempt: item.attempt,
+              status: item.status,
+              category: item.category,
+              durationMs: item.durationMs,
+              hasContent: item.hasContent,
+              jsonParsed: item.jsonParsed,
+              schemaValid: item.schemaValid,
+            }))
+          : [],
     });
     throw new HttpError(
       503,
       "AI_UNAVAILABLE",
-      "Gemini did not reply in time. The client reply is kept. Retry, or add the decision by hand.",
+      "Gemini and Groq did not return a usable reply read. The client reply is kept. Retry, or add the decision by hand.",
       { keepText: true },
     );
   }

@@ -21,6 +21,7 @@ import { buildBlockers, buildChecklist, blockerSummary } from "@/lib/checklist";
 import { decisionFor } from "@/lib/decisions";
 import { briefFileName } from "@/lib/brief";
 import { copyText, downloadText, formatDate, formatDateTime } from "@/lib/format";
+import { engineExtraction } from "@/lib/engine";
 import type { DecisionKey, LedgerEntry, Requirement } from "@/lib/types";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Stat } from "@/components/ui/Section";
@@ -322,7 +323,7 @@ export function ReceiptStep({ onSave }: { onSave: () => void }) {
             Every open decision must be confirmed in writing.
           </p>
           <p className="mt-1 text-[9px] uppercase tracking-[0.16em] text-ink/30">
-            {analysisEngine === "gemini" ? "Gemini extraction" : "Rule-based extraction"} · Generated in this browser
+            {engineExtraction(analysisEngine)} · Generated in this browser
           </p>
         </footer>
       </article>

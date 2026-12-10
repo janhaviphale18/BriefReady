@@ -1,4 +1,4 @@
-import type { Proposal } from "../types.js";
+import type { Engine, Proposal } from "../types.js";
 import type { RequirementDraft } from "../schemas/index.js";
 import { decisionByKey } from "../domain/decisions.js";
 
@@ -24,7 +24,7 @@ export interface ProposalContext {
   quote: string;
   reason: string;
   rejectedPrior: boolean;
-  source: "gemini" | "rules";
+  source: Engine;
 }
 
 export function buildProposal(context: ProposalContext): Proposal {

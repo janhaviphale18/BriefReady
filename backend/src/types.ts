@@ -1,3 +1,7 @@
+export type AiProvider = "gemini" | "groq";
+
+export type Engine = AiProvider | "rules";
+
 export type Status = "Confirmed" | "Unclear" | "Missing" | "Excluded";
 
 export const statuses = ["Confirmed", "Unclear", "Missing", "Excluded"] as const;
@@ -62,7 +66,7 @@ export interface ForkCard {
   decisionKey: DecisionKey;
   question: string;
   options: [ForkOption, ForkOption];
-  source: "gemini" | "template";
+  source: AiProvider | "template";
 }
 
 export interface Question {
@@ -85,7 +89,7 @@ export interface Proposal {
   conflict: boolean;
   followUp: string | null;
   rejectedPrior: boolean;
-  source: "gemini" | "rules";
+  source: Engine;
   createdAt: string;
 }
 

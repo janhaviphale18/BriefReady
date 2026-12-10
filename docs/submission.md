@@ -64,14 +64,15 @@ Pasting “Yes, that works.” produces no proposals and a notice that a bare ye
 - Landing page with an animated fork example, three USPs, five steps and the restaurant example.
 - My briefs page with local save, open, rename and delete.
 - Responsive layout from 360 px, desktop request pinned left with the current step right, reduced-motion support, focus states, status text and icons, loading skeletons and empty/error states.
-- Honest engine labels: Gemini, rule-based, or a saved sample result. The UI never presents a rules result as AI.
+- Honest engine labels: Gemini, Groq, rule-based, or a saved sample result. The UI never presents a rules result as AI and reports the provider that actually answered.
 
 ## Failure handling
 
-- Each Gemini attempt has a 25-second timeout by default.
-- The API makes up to three attempts: primary, then the fallback model twice. Temporary 503, 429, timeout and network failures wait briefly before retrying.
+- Each provider attempt has a 25-second timeout by default.
+- The API makes at most three attempts: Gemini once, then Groq twice when both are configured. Temporary 408/425/429/500/502/503/504 responses, timeouts and network failures retry with bounded backoff, jitter and `Retry-After` support.
 - The frontend keeps the request or reply text when a call fails and lets the user retry or edit decisions by hand.
-- The three samples can return a clearly labelled saved rule-based result when Gemini is unavailable.
+- If both providers fail, the API returns `AI_UNAVAILABLE`. It does not substitute a sample, rules result, mock or cached response.
+- In explicit `LLM_MODE=rules`, the three samples can return a clearly labelled saved rule-based result.
 - Rate limiting returns a readable message and keeps the user's text.
 - The receipt stays available immediately after analysis.
 
@@ -98,11 +99,13 @@ npm run test:e2e
 
 At the time of writing:
 
-- Backend Vitest: 33 tests passing.
-- Frontend Vitest: 41 tests passing.
+- Backend Vitest: 56 tests passing.
+- Frontend Vitest: 47 tests passing.
 - Playwright: 1 end-to-end journey passing.
 - Typecheck: backend and frontend passing.
 - Production build: backend `tsc` and frontend `next build` passing.
+
+Live Gemini requests were verified against the configured model. A live Groq success test requires a `GROQ_API_KEY`; until that key is present, Groq fallback is covered by mocked provider and route tests, not a real Groq call.
 
 The Playwright journey covers the restaurant sample, analysis, the receipt being available before the reply, reading the demo reply, approving booking/launch/payment, rejecting style, checking the receipt, saving the brief and finding it on My briefs.
 

@@ -1,4 +1,4 @@
-import type { ForkCard, ForkOption, Requirement, VagueTerm } from "../types.js";
+import type { Engine, ForkCard, ForkOption, Requirement, VagueTerm } from "../types.js";
 import type { AnalysisDraft } from "../schemas/index.js";
 import { decisions, optionalRelevance } from "../domain/decisions.js";
 import { detectVagueTerms, analysisNotice } from "../domain/rules.js";
@@ -28,7 +28,7 @@ function statusAfterQuoteCheck(
 export function validateAnalysis(
   request: string,
   draft: AnalysisDraft,
-  engine: "gemini" | "rules",
+  engine: Engine,
   saved = false,
 ): {
   requirements: Requirement[];
@@ -146,7 +146,7 @@ export function validateAnalysis(
       decisionKey: fork.decisionKey,
       question: fork.question,
       options,
-      source: "gemini",
+      source: engine === "rules" ? "template" : engine,
     });
     seen.add(fork.decisionKey);
   }
@@ -160,7 +160,7 @@ export function validateAnalysis(
     requirements,
     vagueTerms,
     forks,
-    notice: analysisNotice(saved, engine === "gemini"),
+    notice: analysisNotice(saved, engine !== "rules"),
   };
 }
 

@@ -1,16 +1,39 @@
 import { Router } from "express";
-import { aiConfigured, aiMode, config } from "../config.js";
+import {
+  activeFallbackModel,
+  activePrimaryModel,
+  aiConfigured,
+  aiMode,
+  config,
+  modelFor,
+  providerConfigured,
+} from "../config.js";
 import { samples } from "../domain/samples.js";
 
 export const healthRouter = Router();
 
 healthRouter.get("/", (_request, response) => {
+  const activeModel =
+    aiMode === "gemini" || aiMode === "groq" ? modelFor(aiMode) : activePrimaryModel;
   response.json({
     ok: true,
     aiConfigured,
     mode: aiMode,
-    model: config.GEMINI_MODEL,
-    fallbackModel: config.GEMINI_FALLBACK_MODEL,
+    provider: config.AI_PRIMARY_PROVIDER,
+    fallbackProvider: config.AI_FALLBACK_PROVIDER === "none" ? null : config.AI_FALLBACK_PROVIDER,
+    model: activeModel,
+    fallbackModel: activeFallbackModel,
+    providers: {
+      gemini: {
+        configured: providerConfigured.gemini,
+        model: config.GEMINI_MODEL,
+        fallbackModel: config.GEMINI_FALLBACK_MODEL,
+      },
+      groq: {
+        configured: providerConfigured.groq,
+        model: config.GROQ_MODEL,
+      },
+    },
     savedSamples: samples.length,
     now: new Date().toISOString(),
   });

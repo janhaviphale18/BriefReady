@@ -1,4 +1,5 @@
 import { buildBlockers, buildChecklist } from "./checklist";
+import { engineLabel } from "./engine";
 import type { Engine, LedgerEntry, Proposal, Requirement } from "./types";
 
 export function createId(): string {
@@ -24,7 +25,7 @@ export function analysisEntry(
     at,
     title: "Request analysed",
     detail: `${settled} settled, ${open} open. ${checklist.length} checklist items, ${blockers.length} blocked. ${
-      saved ? "Saved sample result, rule-based." : engine === "gemini" ? "Gemini extraction." : "Rule-based extraction."
+      saved ? "Saved sample result, rule-based." : `${engineLabel(engine)} extraction.`
     }`,
   };
 }

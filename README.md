@@ -18,12 +18,12 @@ Paste the reply:
 
 Approve booking, launch and payment; reject the style proposal. The receipt then shows booking and the date as Confirmed, payment as Excluded and style as Unclear. The style decision stays open in the receipt and checklist.
 
-The three built-in samples have a saved, clearly labelled rule-based result. Other requests are checked live with Gemini when a key is configured, or with the labelled offline rules engine when it is not.
+The three built-in samples have a saved, clearly labelled rule-based result. Other requests are checked live with Gemini, falling back to Groq if Gemini fails, or with the labelled offline rules engine when no AI provider is configured.
 
 ## Stack
 
 - Frontend: Next.js 16, React 19, TypeScript, Tailwind CSS 4, Radix UI, lucide-react, Motion, Zustand with browser persistence.
-- Backend: Express 5, Zod, helmet, express-rate-limit, `@google/genai`.
+- Backend: Express 5, Zod, helmet, express-rate-limit, `@google/genai`, Groq's OpenAI-compatible API over native `fetch`.
 - Tests: Vitest for backend and frontend domain code, one Playwright end-to-end journey.
 - Deployment: two Vercel projects (frontend and backend) from one GitHub repository.
 
@@ -36,7 +36,9 @@ npm install --prefix backend
 npm install --prefix frontend
 ```
 
-### Add a Gemini key
+### Add AI provider keys
+
+Gemini is the primary provider. Groq is optional and becomes the automatic fallback when Gemini fails.
 
 1. Open <https://aistudio.google.com/apikey> in a browser.
 2. Sign in with the Google account that should own the API usage.
@@ -48,15 +50,20 @@ npm install --prefix frontend
 GEMINI_API_KEY=your-key-here
 GEMINI_MODEL=gemini-3.8-flash
 GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
+GROQ_API_KEY=
+GROQ_MODEL=openai/gpt-oss-20b
+AI_PRIMARY_PROVIDER=gemini
+AI_FALLBACK_PROVIDER=groq
 LLM_MODE=auto
 PORT=8080
 ```
 
-6. Start the backend and call `http://localhost:8080/api/health`. It should report `aiConfigured: true` and `mode: "gemini"`.
+6. Optional: create a Groq key at <https://console.groq.com/keys>, set `GROQ_API_KEY`, and keep `GROQ_MODEL=openai/gpt-oss-20b`. The app starts and Gemini works without this key.
+7. Start the backend and call `http://localhost:8080/api/health`. It reports `aiConfigured`, the selected providers, each provider's configured state and the active model names.
 
-If the key is missing, `LLM_MODE=auto` falls back to the offline rules engine. The UI labels that result as rule-based, not AI. Force it with `LLM_MODE=rules` when you want a deterministic local demo.
+If no key is set, `LLM_MODE=auto` uses the offline rules engine. If Gemini fails while Groq is configured, the same request is sent to Groq and the response reports `provider: "groq"`. If both fail, the API returns `AI_UNAVAILABLE` and the user's text stays in the browser. Force the deterministic engine with `LLM_MODE=rules` for a local demo.
 
-Model access can differ by Google account and region. If a model is unavailable, change `GEMINI_MODEL` and `GEMINI_FALLBACK_MODEL` in `backend/.env`; the rest of the app does not need to change.
+Model access and free-tier limits can differ by account and region. Change `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` or `GROQ_MODEL` in `backend/.env`; the rest of the app does not need to change.
 
 ### Start both apps
 
@@ -81,9 +88,13 @@ Backend (`backend/.env`):
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | empty | Enables Gemini. Never commit it. |
-| `GEMINI_MODEL` | `gemini-3.8-flash` | Primary model. |
-| `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | Fallback model. |
-| `LLM_MODE` | `auto` | `auto`, `gemini` or `rules`. |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | Primary Gemini model. |
+| `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | Gemini-only retry model. |
+| `GROQ_API_KEY` | empty | Optional secondary provider. Never commit it. |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` | Groq model used for fallback. |
+| `AI_PRIMARY_PROVIDER` | `gemini` | First provider attempted: `gemini` or `groq`. |
+| `AI_FALLBACK_PROVIDER` | `groq` | Second provider: `gemini`, `groq` or `none`. |
+| `LLM_MODE` | `auto` | `auto`, `gemini` or `rules`. `gemini` forces the AI path for legacy setups. |
 | `AI_TIMEOUT_MS` | `25000` | Timeout for each model attempt, 5–60 seconds. |
 | `RATE_LIMIT_MAX` | `20` | Requests per 15 minutes per browser. |
 | `PORT` | `8080` | Local Express port. |
@@ -117,9 +128,9 @@ The Playwright test starts both servers itself with `LLM_MODE=rules`, so it does
 | --- | --- |
 | `POST /api/analyze` | `{ request }` → labelled requirements, vague terms and fork cards. |
 | `POST /api/reply` | `{ request, reply, requirements }` → proposals with exact quotes, warnings and follow-ups. |
-| `GET /api/health` | Engine mode, model names, saved sample count and current time. |
+| `GET /api/health` | Provider mode, configured providers, model names, saved sample count and current time. |
 
-Requests are validated with Zod. Responses carry `engine`, `saved` and `notice` fields so the UI can label AI, rule-based and saved-sample results honestly.
+Requests are validated with Zod. Responses carry `engine`, `provider`, `model`, `attempts`, `saved` and `notice` fields so the UI can label the provider that actually answered, rule-based results and saved samples honestly.
 
 ## Deploy to GitHub and Vercel
 
@@ -149,6 +160,10 @@ git push -u origin main
 GEMINI_API_KEY=your-key-here
 GEMINI_MODEL=gemini-3.8-flash
 GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
+GROQ_API_KEY=your-groq-key-here
+GROQ_MODEL=openai/gpt-oss-20b
+AI_PRIMARY_PROVIDER=gemini
+AI_FALLBACK_PROVIDER=groq
 LLM_MODE=auto
 AI_TIMEOUT_MS=15000
 RATE_LIMIT_MAX=20
@@ -180,7 +195,7 @@ If the frontend shows a connection error, check that `BACKEND_URL` has no traili
 
 ## Privacy and AI
 
-Requests and replies are sent to Google Gemini only when the user presses **Check the request** or **Read the reply**, and only when Gemini is configured. The app does not log request text, does not store it on the server, and keeps saved briefs in the browser's local storage. The input carries the warning: “Your text is sent to Google Gemini. Don't paste confidential or personal details.”
+Requests and replies are sent to Google Gemini, or to Groq when Gemini fails, only when the user presses **Check the request** or **Read the reply**. The app does not log request text, does not store it on the server, and keeps saved briefs in the browser's local storage. The input carries the warning: “Your text is sent to Google Gemini or Groq only when you press check. Don't paste confidential or personal details.”
 
 AI proposes labels and proposals. Code checks that every quote appears in the source text and rejects hedged or negated confirmation. The freelancer approves, edits or rejects every change.
 
@@ -192,6 +207,7 @@ See [docs/ai-disclosure.md](docs/ai-disclosure.md) for the full disclosure.
 - The rules engine is deterministic and deliberately conservative; it is not an AI substitute.
 - The brief is not a contract or legal advice.
 - Saved briefs are local to one browser and are lost if site data is cleared.
+- Free-tier rate limits and model availability are controlled by Google and Groq and can change. If a provider is rate-limited or unavailable, the fallback or the honest `AI_UNAVAILABLE` error is used.
 - Deployment was not performed from the build environment because no Vercel or GitHub credentials were available. The manual steps above are the complete path.
 
 ## Documentation

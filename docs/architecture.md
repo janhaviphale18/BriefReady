@@ -14,11 +14,12 @@ Browser
     /api/analyze
     /api/reply
         |
-        +--> deterministic rules engine
+        +--> deterministic rules engine (explicit rules mode and tests only)
         |
-        +--> Gemini primary model
-             retry
-             fallback model
+        +--> provider orchestrator
+             Gemini primary
+             Groq fallback
+             bounded retries and timeouts
         |
         v
   Zod validation + quote/hedge/negation checks
@@ -33,11 +34,11 @@ backend/
   api/index.js              Vercel function entry; imports the built app
   src/app.ts                Express app and middleware
   src/server.ts             Local server entry
-  src/config.ts             Environment schema and engine mode
+  src/config.ts             Environment schema, provider selection and model mapping
   src/routes/               health, analyze, reply
   src/schemas/              Request contracts
   src/domain/               Decision catalog, rules engine, samples, text utilities
-  src/llm/                  Gemini client, prompts and JSON schema
+  src/llm/                  Gemini/Groq providers, orchestrator, prompts and JSON schema
   src/validators/           Analysis and reply validation
   tests/                    Vitest suites
   vercel.json               Build, function duration and rewrites
@@ -83,18 +84,18 @@ Decision priority drives ranking. A decision is open when it is Unclear or Missi
 
 1. The frontend sends the exact request text to `POST /api/analyze`.
 2. The route checks the request length with Zod.
-3. In Gemini mode it asks for structured JSON against a JSON schema, validates the shape with Zod, then runs `validateAnalysis`.
+3. In AI mode it asks the primary provider (Gemini by default) for structured JSON against a shared JSON schema, validates the shape with Zod, then runs `validateAnalysis`. If Gemini fails, the same system prompt, user prompt, JSON schema and Zod gate are used with Groq.
 4. `validateAnalysis` verifies every quote appears in the request, filters out quotes that do not, and refuses to confirm hedged or negated evidence.
-5. The frontend receives requirements, vague terms and fork cards. It ranks open decisions and selects up to three forks, falling back to deterministic templates when the API did not supply one.
+5. The frontend receives requirements, vague terms, fork cards and the actual `provider`, `model` and `attempts`. It ranks open decisions and selects up to three forks, falling back to deterministic templates when the API did not supply one.
 6. The frontend builds the Markdown brief and checklist locally.
 
-The three samples can return a saved rule-based result. The response carries `engine: "rules"` and `saved: true`, and the UI labels it as a saved sample, not a fresh AI call.
+In explicit `LLM_MODE=rules`, the three samples can return a saved rule-based result. The response carries `engine: "rules"`, `provider: "rules"` and `saved: true`, and the UI labels it as a saved sample, not a fresh AI call. Normal AI requests never substitute a sample, rules result or cached response.
 
 ## Reply flow
 
 1. The frontend sends the original request, the client reply and the current requirement summaries to `POST /api/reply`.
 2. A bare affirmation is short-circuited into no proposals with an explanatory notice.
-3. Gemini proposals are validated against the reply text. Rules-mode proposals come from the deterministic engine.
+3. AI proposals are validated against the reply text through the same Gemini-then-Groq path. Rules-mode proposals come from the deterministic engine.
 4. Each proposal contains before/after status and value, the exact quote, a reason, warnings, conflict and prior-rejection flags, and an optional follow-up.
 5. The frontend adds every proposal as pending. Nothing changes until the freelancer approves it.
 6. Approve applies the proposal to the requirement list, writes a ledger verdict and pushes an undo snapshot.
@@ -148,7 +149,9 @@ Response:
 ```json
 {
   "engine": "gemini",
+  "provider": "gemini",
   "model": "gemini-3.8-flash",
+  "attempts": 1,
   "saved": false,
   "requirements": [],
   "vagueTerms": [],
@@ -175,7 +178,9 @@ Response:
 ```json
 {
   "engine": "gemini",
+  "provider": "gemini",
   "model": "gemini-3.8-flash",
+  "attempts": 1,
   "saved": false,
   "proposals": [],
   "notice": "",
@@ -185,7 +190,7 @@ Response:
 
 ### `GET /api/health`
 
-Returns `ok`, `aiConfigured`, `mode`, primary and fallback model names, saved sample count and the current time.
+Returns `ok`, `aiConfigured`, `mode`, the primary and fallback provider names, each provider's configured state and model names, saved sample count and the current time. Keys are never returned.
 
 Errors use a consistent envelope:
 
@@ -193,7 +198,7 @@ Errors use a consistent envelope:
 {
   "error": {
     "code": "AI_UNAVAILABLE",
-    "message": "Gemini did not reply in time. Your text is kept.",
+    "message": "Gemini and Groq did not return a usable analysis. Your text is kept.",
     "keepText": true
   }
 }
@@ -202,16 +207,18 @@ Errors use a consistent envelope:
 ## Failure strategy
 
 - Per-attempt timeout from `AI_TIMEOUT_MS`, default 25 seconds.
-- Model plan: primary, fallback, fallback. When both names match, the same model is tried three times.
+- Attempt plan is capped at three calls. With Gemini and Groq configured: Gemini once, then Groq twice. With one provider: that provider's primary model, then its fallback model twice.
+- Transient 408/425/429/500/502/503/504 responses, timeouts and network failures are retried with bounded exponential backoff, jitter and provider `Retry-After` support. Permanent auth, configuration and schema-compatibility failures move to the next provider instead of retrying forever.
 - AbortSignal cancels the in-flight model call on timeout.
-- JSON is parsed and Zod-validated before it can reach the UI.
+- Both providers receive the same prompts and provider-facing JSON schema. JSON is parsed and Zod-validated before it can reach the UI.
+- Invalid JSON or a Zod failure is recorded as a failed attempt, never as a success.
 - Failed analysis keeps the request text. Failed reply reading keeps the reply text.
 - The frontend API client has a 95-second overall timeout.
-- Sample requests can fall back to a clearly labelled saved result.
+- Normal AI requests never fall back to rules or saved samples. If both providers fail, the API returns `AI_UNAVAILABLE` with `keepText: true`.
 - Error messages never include request text.
-- Server logs contain the event, model, attempt, HTTP status, Google error code and a truncated error message. API keys and request text are never logged.
+- Server logs contain a request ID, provider, model, attempt, HTTP status, error category, duration, whether content/JSON/Zod succeeded, and a truncated redacted error message. API keys, prompts and client text are never logged.
 
-On Vercel, use `AI_TIMEOUT_MS=15000` so three attempts fit inside the 60-second function limit configured in `backend/vercel.json`.
+On Vercel, use `AI_TIMEOUT_MS=15000` so the three-attempt cap fits inside the 60-second function limit configured in `backend/vercel.json`.
 
 ## Security and privacy
 
@@ -222,12 +229,13 @@ On Vercel, use `AI_TIMEOUT_MS=15000` so three attempts fit inside the 60-second 
 - The frontend calls same-origin `/api/*` and Next rewrites to the backend.
 - No request or reply text is written to logs or a database.
 - The input carries the required privacy warning.
-- The app sends English text to Google Gemini only when Gemini is configured and the user presses a check or read action.
+- The app sends English text to Google Gemini, or to Groq when Gemini fails, only when the user presses a check or read action. No provider key reaches the browser.
 
 ## Testing
 
-- Backend Vitest covers rules analysis, reply reading, validators, text utilities and route contracts.
-- Frontend Vitest covers ranking, forks, checklist dependencies and blockers, brief Markdown, quote location and annotation, ledger entries and workspace store guards/verdicts.
+- Backend Vitest covers rules analysis, reply reading, validators, text utilities, route contracts, provider success/fallback/failure, invalid JSON, Zod rejection, timeouts, rate limiting, missing configuration, provider metadata and the no-mock failure path.
+- Mocked provider tests are unit/integration tests; they do not prove a live external API call.
+- Frontend Vitest covers ranking, forks, checklist dependencies and blockers, brief Markdown, quote location and annotation, ledger entries, provider labels, API response schemas and workspace store guards/verdicts.
 - Playwright runs the restaurant demo through analysis, immediate receipt access, reply verdicts, receipt verification and saving.
 - Typecheck and production build run for both projects.
 

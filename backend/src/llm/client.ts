@@ -1,184 +1,361 @@
-import { GoogleGenAI } from "@google/genai";
+import { randomUUID } from "node:crypto";
 import type { ZodType } from "zod";
-import { config } from "../config.js";
+import {
+  activeFallbackModel,
+  activePrimaryModel,
+  config,
+  fallbackModelFor,
+  modelFor,
+  providerConfigured,
+} from "../config.js";
+import type { AiProvider } from "../types.js";
+import {
+  ProviderError,
+  providers,
+  type ProviderAdapter,
+} from "./providers.js";
 
-export class LlmUnavailableError extends Error {
-  readonly attempts: number;
-
-  constructor(message: string, attempts: number) {
-    super(message);
-    this.name = "LlmUnavailableError";
-    this.attempts = attempts;
-  }
-}
-
-interface GenerateOptions<T> {
+export interface GenerateOptions<T> {
   system: string;
   user: string;
   schema: ZodType<T>;
   jsonSchema: unknown;
 }
 
-interface GenerateResult<T> {
+export interface AttemptStep {
+  provider: AiProvider;
+  model: string;
+}
+
+export interface AttemptDiagnostic {
+  requestId: string;
+  provider: AiProvider;
+  model: string;
+  attempt: number;
+  status: number | null;
+  category: string;
+  durationMs: number;
+  hasContent: boolean;
+  jsonParsed: boolean;
+  schemaValid: boolean;
+  final: boolean;
+}
+
+export interface GenerateResult<T> {
   data: T;
+  engine: AiProvider;
+  provider: AiProvider;
   model: string;
   attempts: number;
+  diagnostics: AttemptDiagnostic[];
 }
 
-interface GeminiFailure {
-  status: number | null;
-  code: string;
-  message: string;
-  retryable: boolean;
+export interface GenerateDependencies {
+  providers?: Partial<Record<AiProvider, ProviderAdapter>>;
+  plan?: AttemptStep[];
 }
 
-const retryableStatuses = new Set([408, 425, 429, 500, 502, 503, 504]);
-const retryDelayMs = 1000;
+export class LlmUnavailableError extends Error {
+  readonly attempts: number;
+  readonly diagnostics: AttemptDiagnostic[];
 
-const client = config.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: config.GEMINI_API_KEY }) : null;
+  constructor(message: string, attempts: number, diagnostics: AttemptDiagnostic[] = []) {
+    super(message);
+    this.name = "LlmUnavailableError";
+    this.attempts = attempts;
+    this.diagnostics = diagnostics;
+  }
+}
 
-const attemptsPlan =
-  config.GEMINI_FALLBACK_MODEL === config.GEMINI_MODEL
-    ? [config.GEMINI_MODEL, config.GEMINI_MODEL, config.GEMINI_MODEL]
-    : [config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL, config.GEMINI_FALLBACK_MODEL];
+type AttemptOutcome<T> =
+  | { ok: true; data: T }
+  | {
+      ok: false;
+      status: number | null;
+      code: string;
+      message: string;
+      retryable: boolean;
+      retryAfterMs: number | null;
+      hasContent: boolean;
+      jsonParsed: boolean;
+    };
+
+const maxBackoffMs = 8000;
+const maxRetryAfterMs = 15000;
+
+/**
+ * Builds at most three attempts. With two configured providers the primary is tried once,
+ * then the fallback provider twice. With one provider, that provider's own model plan is used.
+ */
+export function buildAttemptPlan(): AttemptStep[] {
+  const primary = config.AI_PRIMARY_PROVIDER;
+  const fallback = config.AI_FALLBACK_PROVIDER;
+  const hasPrimary = providerConfigured[primary];
+  const hasFallback = fallback !== "none" && fallback !== primary && providerConfigured[fallback];
+
+  if (hasPrimary && hasFallback) {
+    return [
+      { provider: primary, model: modelFor(primary) },
+      { provider: fallback, model: modelFor(fallback) },
+      { provider: fallback, model: modelFor(fallback) },
+    ];
+  }
+
+  const provider = hasPrimary ? primary : hasFallback ? fallback : null;
+  if (!provider) return [];
+
+  return [
+    { provider, model: modelFor(provider) },
+    { provider, model: fallbackModelFor(provider) },
+    { provider, model: fallbackModelFor(provider) },
+  ];
+}
 
 function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-function redactSecret(value: string): string {
-  const secret = config.GEMINI_API_KEY;
-  return secret ? value.split(secret).join("[redacted]") : value;
+function backoffDelay(attempt: number, retryAfterMs: number | null): number {
+  const exponential = Math.min(maxBackoffMs, 500 * 2 ** Math.min(4, Math.max(0, attempt - 1)));
+  const jittered = exponential * (0.7 + Math.random() * 0.6);
+  return Math.round(Math.min(maxRetryAfterMs, retryAfterMs ?? jittered));
 }
 
-function parseApiError(message: string): { code: number | null; status: string | null; message: string | null } {
-  try {
-    const parsed: unknown = JSON.parse(message);
-    if (!parsed || typeof parsed !== "object") return { code: null, status: null, message: null };
-    const error = (parsed as { error?: unknown }).error;
-    if (!error || typeof error !== "object") return { code: null, status: null, message: null };
-    const record = error as { code?: unknown; message?: unknown; status?: unknown };
-    return {
-      code: typeof record.code === "number" ? record.code : null,
-      status: typeof record.status === "string" ? record.status : null,
-      message: typeof record.message === "string" ? record.message : null,
-    };
-  } catch {
-    return { code: null, status: null, message: null };
-  }
-}
-
-function describeFailure(error: unknown, timedOut: boolean): GeminiFailure {
-  if (timedOut) {
-    return {
-      status: null,
-      code: "TIMEOUT",
-      message: `No response within ${config.AI_TIMEOUT_MS} ms`,
-      retryable: true,
-    };
-  }
-
-  const record = error as {
-    name?: unknown;
-    message?: unknown;
-    status?: unknown;
-    statusCode?: unknown;
-    code?: unknown;
-  };
-  const rawMessage = typeof record?.message === "string" ? record.message : "Request failed";
-  const parsed = parseApiError(rawMessage);
-  const directStatus =
-    typeof record?.status === "number"
-      ? record.status
-      : typeof record?.statusCode === "number"
-        ? record.statusCode
-        : null;
-  const status = directStatus ?? parsed.code;
-  const rawCode = record?.code;
-  const code =
-    parsed.status ??
-    (typeof rawCode === "string"
-      ? rawCode
-      : typeof rawCode === "number"
-        ? String(rawCode)
-        : typeof record?.name === "string"
-          ? record.name
-          : "UNKNOWN");
-  const message = redactSecret(
-    (parsed.message ?? rawMessage).replace(/\s+/g, " ").slice(0, 400),
-  );
-
+function timeoutFailure(): Extract<AttemptOutcome<never>, { ok: false }> {
   return {
-    status,
-    code,
-    message,
-    retryable: status === null || retryableStatuses.has(status),
+    ok: false,
+    status: null,
+    code: "TIMEOUT",
+    message: `No response within ${config.AI_TIMEOUT_MS} ms`,
+    retryable: true,
+    retryAfterMs: null,
+    hasContent: false,
+    jsonParsed: false,
   };
 }
 
-export async function generateJson<T>(options: GenerateOptions<T>): Promise<GenerateResult<T>> {
-  if (!client) throw new LlmUnavailableError("Gemini is not configured", 0);
+function failureFromError(error: unknown, timedOut: boolean): Extract<AttemptOutcome<never>, { ok: false }> {
+  if (error instanceof ProviderError) {
+    return {
+      ok: false,
+      status: error.status,
+      code: error.code,
+      message: error.message,
+      retryable: error.retryable,
+      retryAfterMs: error.retryAfterMs,
+      hasContent: false,
+      jsonParsed: false,
+    };
+  }
+  if (timedOut) {
+    return timeoutFailure();
+  }
+  return {
+    ok: false,
+    status: null,
+    code: "NETWORK",
+    message: error instanceof Error ? error.message.slice(0, 400) : "Request failed",
+    retryable: true,
+    retryAfterMs: null,
+    hasContent: false,
+    jsonParsed: false,
+  };
+}
 
-  let lastError = "unknown error";
+async function attemptOnce<T>(
+  adapter: ProviderAdapter,
+  step: AttemptStep,
+  options: GenerateOptions<T>,
+  signal: AbortSignal,
+): Promise<AttemptOutcome<T>> {
+  let text: string;
+  try {
+    text = await adapter.call({
+      model: step.model,
+      system: options.system,
+      user: options.user,
+      jsonSchema: options.jsonSchema,
+      signal,
+    });
+  } catch (error) {
+    return failureFromError(error, signal.aborted);
+  }
+
+  if (!text.trim()) {
+    return {
+      ok: false,
+      status: null,
+      code: "EMPTY_RESPONSE",
+      message: "The provider returned no content.",
+      retryable: true,
+      retryAfterMs: null,
+      hasContent: false,
+      jsonParsed: false,
+    };
+  }
+
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(text);
+  } catch {
+    return {
+      ok: false,
+      status: null,
+      code: "INVALID_JSON",
+      message: "The provider did not return valid JSON.",
+      retryable: true,
+      retryAfterMs: null,
+      hasContent: true,
+      jsonParsed: false,
+    };
+  }
+
+  const parsed = options.schema.safeParse(parsedJson);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      status: null,
+      code: "SCHEMA_MISMATCH",
+      message: "The provider output failed Zod validation.",
+      retryable: true,
+      retryAfterMs: null,
+      hasContent: true,
+      jsonParsed: true,
+    };
+  }
+
+  return { ok: true, data: parsed.data };
+}
+
+function nextEligibleStep(
+  plan: AttemptStep[],
+  fromIndex: number,
+  abandoned: Set<AiProvider>,
+): AttemptStep | null {
+  for (let index = fromIndex + 1; index < plan.length; index += 1) {
+    const candidate = plan[index];
+    if (candidate && !abandoned.has(candidate.provider)) return candidate;
+  }
+  return null;
+}
+
+export async function generateJson<T>(
+  options: GenerateOptions<T>,
+  dependencies: GenerateDependencies = {},
+): Promise<GenerateResult<T>> {
+  const plan = dependencies.plan ?? buildAttemptPlan();
+  if (plan.length === 0) {
+    throw new LlmUnavailableError("No AI provider is configured.", 0, []);
+  }
+
+  const activeProviders = { ...providers, ...dependencies.providers };
+  const requestId = randomUUID();
+  const diagnostics: AttemptDiagnostic[] = [];
+  const abandoned = new Set<AiProvider>();
   let attemptCount = 0;
+  let lastError = "unknown error";
 
-  for (const model of attemptsPlan) {
+  for (let index = 0; index < plan.length; index += 1) {
+    const step = plan[index];
+    if (!step || abandoned.has(step.provider)) continue;
+
     attemptCount += 1;
+    const startedAt = Date.now();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), config.AI_TIMEOUT_MS);
+    const diagnostic: AttemptDiagnostic = {
+      requestId,
+      provider: step.provider,
+      model: step.model,
+      attempt: attemptCount,
+      status: null,
+      category: "UNKNOWN",
+      durationMs: 0,
+      hasContent: false,
+      jsonParsed: false,
+      schemaValid: false,
+      final: false,
+    };
+
+    let outcome: AttemptOutcome<T>;
     try {
-      const response = await client.models.generateContent({
-        model,
-        contents: options.user,
-        config: {
-          systemInstruction: options.system,
-          temperature: 0.2,
-          maxOutputTokens: 4096,
-          responseMimeType: "application/json",
-          responseJsonSchema: options.jsonSchema,
-          abortSignal: controller.signal,
-        },
+      const timedOut = new Promise<AttemptOutcome<T>>((resolve) => {
+        if (controller.signal.aborted) {
+          resolve(timeoutFailure());
+          return;
+        }
+        controller.signal.addEventListener("abort", () => resolve(timeoutFailure()), { once: true });
       });
-      const text = response.text;
-      if (!text) {
-        lastError = "empty response";
-        continue;
-      }
-      let parsedJson: unknown;
-      try {
-        parsedJson = JSON.parse(text);
-      } catch {
-        lastError = "invalid JSON";
-        continue;
-      }
-      const parsed = options.schema.safeParse(parsedJson);
-      if (!parsed.success) {
-        lastError = "schema mismatch";
-        continue;
-      }
-      return { data: parsed.data, model, attempts: attemptCount };
-    } catch (error) {
-      const failure = describeFailure(error, controller.signal.aborted);
-      lastError = failure.status === null ? failure.code : `${failure.code} (${failure.status})`;
-      console.warn("Gemini attempt failed", {
-        model,
-        attempt: attemptCount,
-        status: failure.status,
-        code: failure.code,
-        message: failure.message,
-      });
-      if (failure.retryable && attemptCount < attemptsPlan.length) {
-        await wait(retryDelayMs * attemptCount);
-      }
+      outcome = await Promise.race([
+        attemptOnce(activeProviders[step.provider], step, options, controller.signal),
+        timedOut,
+      ]);
     } finally {
       clearTimeout(timeout);
+      diagnostic.durationMs = Date.now() - startedAt;
+    }
+
+    if (outcome.ok) {
+      diagnostic.final = true;
+      diagnostic.schemaValid = true;
+      diagnostic.jsonParsed = true;
+      diagnostic.hasContent = true;
+      diagnostics.push(diagnostic);
+      return {
+        data: outcome.data,
+        engine: step.provider,
+        provider: step.provider,
+        model: step.model,
+        attempts: attemptCount,
+        diagnostics,
+      };
+    }
+
+    diagnostic.status = outcome.status;
+    diagnostic.category = outcome.code;
+    diagnostic.hasContent = outcome.hasContent;
+    diagnostic.jsonParsed = outcome.jsonParsed;
+    diagnostics.push(diagnostic);
+    lastError = outcome.status === null ? outcome.code : `${outcome.code} (${outcome.status})`;
+
+    console.warn("AI attempt failed", {
+      requestId,
+      provider: step.provider,
+      model: step.model,
+      attempt: attemptCount,
+      status: outcome.status,
+      category: outcome.code,
+      durationMs: diagnostic.durationMs,
+      hasContent: outcome.hasContent,
+      jsonParsed: outcome.jsonParsed,
+      retryable: outcome.retryable,
+    });
+
+    if (!outcome.retryable) {
+      abandoned.add(step.provider);
+    }
+
+    const next = nextEligibleStep(plan, index, abandoned);
+    if (next && outcome.retryable && next.provider === step.provider) {
+      await wait(backoffDelay(attemptCount, outcome.retryAfterMs));
     }
   }
 
-  throw new LlmUnavailableError(`Gemini did not return usable JSON (${lastError})`, attemptCount);
+  throw new LlmUnavailableError(
+    `No AI provider returned usable JSON (${lastError}).`,
+    attemptCount,
+    diagnostics,
+  );
 }
 
 export const geminiModels = {
   primary: config.GEMINI_MODEL,
   fallback: config.GEMINI_FALLBACK_MODEL,
+};
+
+export const providerModels = {
+  primaryProvider: config.AI_PRIMARY_PROVIDER,
+  fallbackProvider: config.AI_FALLBACK_PROVIDER,
+  primary: activePrimaryModel,
+  fallback: activeFallbackModel,
 };

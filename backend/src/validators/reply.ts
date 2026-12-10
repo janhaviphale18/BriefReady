@@ -1,4 +1,4 @@
-import type { Proposal } from "../types.js";
+import type { Engine, Proposal } from "../types.js";
 import type { ReplyDraft, ReplyRequest } from "../schemas/index.js";
 import { decisionByKey } from "../domain/decisions.js";
 import { isBareAffirmation, buildProposal } from "./proposal.js";
@@ -19,7 +19,7 @@ export function validateReply(
   reply: string,
   current: ReplyRequest["requirements"],
   draft: ReplyDraft,
-  engine: "gemini" | "rules",
+  engine: Engine,
 ): { proposals: Proposal[]; notice: string } {
   if (isBareAffirmation(reply)) {
     return {

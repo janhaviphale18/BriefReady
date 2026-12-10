@@ -34,7 +34,7 @@ export function PasteStep() {
           <div>
             <p className="text-sm font-semibold">No account, no database</p>
             <p className="text-xs leading-relaxed text-ink/60">
-              Saved briefs stay in this browser. Only the check sends your text to Gemini.
+              Saved briefs stay in this browser. Only the check sends your text to the AI provider.
             </p>
           </div>
         </div>

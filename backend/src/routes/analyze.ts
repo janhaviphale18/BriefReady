@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { analyzeRequestSchema } from "../schemas/index.js";
 import { HttpError } from "../middleware/errors.js";
-import { config, aiMode } from "../config.js";
+import { aiMode } from "../config.js";
 import { analyseRules, analysisNotice } from "../domain/rules.js";
 import { findSample } from "../domain/samples.js";
-import { generateJson } from "../llm/client.js";
+import { generateJson, LlmUnavailableError } from "../llm/client.js";
 import { analysisJsonSchema } from "../llm/jsonSchema.js";
 import { analyzeSystemPrompt, analyzeUserPrompt } from "../llm/prompts.js";
 import { analysisDraftSchema } from "../schemas/index.js";
@@ -32,6 +32,8 @@ analyzeRouter.post("/", async (request, response) => {
     const result = analyseRules(text);
     response.json({
       engine: "rules",
+      provider: "rules",
+      attempts: 0,
       saved: Boolean(sample),
       requirements: result.requirements,
       vagueTerms: result.vagueTerms,
@@ -49,10 +51,12 @@ analyzeRouter.post("/", async (request, response) => {
       schema: analysisDraftSchema,
       jsonSchema: analysisJsonSchema,
     });
-    const result = validateAnalysis(text, generated.data, "gemini");
+    const result = validateAnalysis(text, generated.data, generated.provider);
     response.json({
-      engine: "gemini",
+      engine: generated.engine,
+      provider: generated.provider,
       model: generated.model,
+      attempts: generated.attempts,
       saved: false,
       requirements: result.requirements,
       vagueTerms: result.vagueTerms,
@@ -61,27 +65,28 @@ analyzeRouter.post("/", async (request, response) => {
       analysedAt,
     });
   } catch (error) {
-    if (sample) {
-      const result = analyseRules(text);
-      response.json({
-        engine: "rules",
-        saved: true,
-        requirements: result.requirements,
-        vagueTerms: result.vagueTerms,
-        forks: result.forks,
-        notice: "Gemini was unavailable. This is the saved sample result, not a fresh AI call.",
-        analysedAt,
-      });
-      return;
-    }
     console.warn("Analysis unavailable", {
       name: error instanceof Error ? error.name : "unknown",
-      model: config.GEMINI_MODEL,
+      attempts: error instanceof LlmUnavailableError ? error.attempts : 0,
+      diagnostics:
+        error instanceof LlmUnavailableError
+          ? error.diagnostics.map((item) => ({
+              provider: item.provider,
+              model: item.model,
+              attempt: item.attempt,
+              status: item.status,
+              category: item.category,
+              durationMs: item.durationMs,
+              hasContent: item.hasContent,
+              jsonParsed: item.jsonParsed,
+              schemaValid: item.schemaValid,
+            }))
+          : [],
     });
     throw new HttpError(
       503,
       "AI_UNAVAILABLE",
-      "Gemini did not reply in time. Your text is kept. Retry, or add and edit decisions by hand.",
+      "Gemini and Groq did not return a usable analysis. Your text is kept. Retry, or add and edit decisions by hand.",
       { keepText: true },
     );
   }
