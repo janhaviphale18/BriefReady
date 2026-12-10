@@ -66,7 +66,7 @@ Rules mode is intentionally conservative. It is useful for local demos, tests an
 ## Failure behaviour
 
 - Each model attempt has a timeout, 25 seconds by default.
-- The API tries the primary model twice, then the fallback model.
+- The API makes up to three attempts: primary, then the fallback model twice. Temporary 503, 429, timeout and network failures wait briefly before retrying.
 - If Gemini fails, the user's text is kept and the UI offers a retry or manual editing.
 - If the request is one of the three samples, a saved rule-based result can be shown with an explicit label.
 - No failure message claims that a failed AI call succeeded.

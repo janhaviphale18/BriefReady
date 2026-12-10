@@ -202,14 +202,14 @@ Errors use a consistent envelope:
 ## Failure strategy
 
 - Per-attempt timeout from `AI_TIMEOUT_MS`, default 25 seconds.
-- Model plan: primary, primary, fallback.
+- Model plan: primary, fallback, fallback. When both names match, the same model is tried three times.
 - AbortSignal cancels the in-flight model call on timeout.
 - JSON is parsed and Zod-validated before it can reach the UI.
 - Failed analysis keeps the request text. Failed reply reading keeps the reply text.
 - The frontend API client has a 95-second overall timeout.
 - Sample requests can fall back to a clearly labelled saved result.
 - Error messages never include request text.
-- Server logs contain only the event name, model name and error name.
+- Server logs contain the event, model, attempt, HTTP status, Google error code and a truncated error message. API keys and request text are never logged.
 
 On Vercel, use `AI_TIMEOUT_MS=15000` so three attempts fit inside the 60-second function limit configured in `backend/vercel.json`.
 

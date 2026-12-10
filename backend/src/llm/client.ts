@@ -25,12 +25,96 @@ interface GenerateResult<T> {
   attempts: number;
 }
 
+interface GeminiFailure {
+  status: number | null;
+  code: string;
+  message: string;
+  retryable: boolean;
+}
+
+const retryableStatuses = new Set([408, 425, 429, 500, 502, 503, 504]);
+const retryDelayMs = 1000;
+
 const client = config.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: config.GEMINI_API_KEY }) : null;
 
 const attemptsPlan =
   config.GEMINI_FALLBACK_MODEL === config.GEMINI_MODEL
-    ? [config.GEMINI_MODEL, config.GEMINI_MODEL]
-    : [config.GEMINI_MODEL, config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL];
+    ? [config.GEMINI_MODEL, config.GEMINI_MODEL, config.GEMINI_MODEL]
+    : [config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL, config.GEMINI_FALLBACK_MODEL];
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function redactSecret(value: string): string {
+  const secret = config.GEMINI_API_KEY;
+  return secret ? value.split(secret).join("[redacted]") : value;
+}
+
+function parseApiError(message: string): { code: number | null; status: string | null; message: string | null } {
+  try {
+    const parsed: unknown = JSON.parse(message);
+    if (!parsed || typeof parsed !== "object") return { code: null, status: null, message: null };
+    const error = (parsed as { error?: unknown }).error;
+    if (!error || typeof error !== "object") return { code: null, status: null, message: null };
+    const record = error as { code?: unknown; message?: unknown; status?: unknown };
+    return {
+      code: typeof record.code === "number" ? record.code : null,
+      status: typeof record.status === "string" ? record.status : null,
+      message: typeof record.message === "string" ? record.message : null,
+    };
+  } catch {
+    return { code: null, status: null, message: null };
+  }
+}
+
+function describeFailure(error: unknown, timedOut: boolean): GeminiFailure {
+  if (timedOut) {
+    return {
+      status: null,
+      code: "TIMEOUT",
+      message: `No response within ${config.AI_TIMEOUT_MS} ms`,
+      retryable: true,
+    };
+  }
+
+  const record = error as {
+    name?: unknown;
+    message?: unknown;
+    status?: unknown;
+    statusCode?: unknown;
+    code?: unknown;
+  };
+  const rawMessage = typeof record?.message === "string" ? record.message : "Request failed";
+  const parsed = parseApiError(rawMessage);
+  const directStatus =
+    typeof record?.status === "number"
+      ? record.status
+      : typeof record?.statusCode === "number"
+        ? record.statusCode
+        : null;
+  const status = directStatus ?? parsed.code;
+  const rawCode = record?.code;
+  const code =
+    parsed.status ??
+    (typeof rawCode === "string"
+      ? rawCode
+      : typeof rawCode === "number"
+        ? String(rawCode)
+        : typeof record?.name === "string"
+          ? record.name
+          : "UNKNOWN");
+  const message = redactSecret(
+    (parsed.message ?? rawMessage).replace(/\s+/g, " ").slice(0, 400),
+  );
+
+  return {
+    status,
+    code,
+    message,
+    retryable: status === null || retryableStatuses.has(status),
+  };
+}
 
 export async function generateJson<T>(options: GenerateOptions<T>): Promise<GenerateResult<T>> {
   if (!client) throw new LlmUnavailableError("Gemini is not configured", 0);
@@ -60,7 +144,13 @@ export async function generateJson<T>(options: GenerateOptions<T>): Promise<Gene
         lastError = "empty response";
         continue;
       }
-      const parsedJson: unknown = JSON.parse(text);
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(text);
+      } catch {
+        lastError = "invalid JSON";
+        continue;
+      }
       const parsed = options.schema.safeParse(parsedJson);
       if (!parsed.success) {
         lastError = "schema mismatch";
@@ -68,8 +158,18 @@ export async function generateJson<T>(options: GenerateOptions<T>): Promise<Gene
       }
       return { data: parsed.data, model, attempts: attemptCount };
     } catch (error) {
-      lastError = error instanceof Error ? error.name : "request failed";
-      console.warn("Gemini attempt failed", { model, attempt: attemptCount, error: lastError });
+      const failure = describeFailure(error, controller.signal.aborted);
+      lastError = failure.status === null ? failure.code : `${failure.code} (${failure.status})`;
+      console.warn("Gemini attempt failed", {
+        model,
+        attempt: attemptCount,
+        status: failure.status,
+        code: failure.code,
+        message: failure.message,
+      });
+      if (failure.retryable && attemptCount < attemptsPlan.length) {
+        await wait(retryDelayMs * attemptCount);
+      }
     } finally {
       clearTimeout(timeout);
     }

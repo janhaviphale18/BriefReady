@@ -7,7 +7,6 @@ export const analysisJsonSchema = {
   properties: {
     requirements: {
       type: "array",
-      maxItems: 13,
       items: {
         type: "object",
         properties: {
@@ -22,7 +21,6 @@ export const analysisJsonSchema = {
     },
     vagueTerms: {
       type: "array",
-      maxItems: 8,
       items: {
         type: "object",
         properties: {
@@ -35,7 +33,6 @@ export const analysisJsonSchema = {
     },
     forks: {
       type: "array",
-      maxItems: 13,
       items: {
         type: "object",
         properties: {
@@ -44,7 +41,6 @@ export const analysisJsonSchema = {
           options: {
             type: "array",
             minItems: 2,
-            maxItems: 2,
             items: {
               type: "object",
               properties: {
@@ -54,13 +50,12 @@ export const analysisJsonSchema = {
                 blocks: {
                   type: "array",
                   minItems: 2,
-                  maxItems: 6,
                   items: {
                     type: "object",
                     properties: {
                       type: { type: "string", enum: [...blockTypes] },
                       label: stringField,
-                      items: { type: "array", items: stringField, maxItems: 6 },
+                      items: { type: "array", items: stringField },
                     },
                     required: ["type", "label"],
                   },
@@ -83,7 +78,6 @@ export const replyJsonSchema = {
   properties: {
     proposals: {
       type: "array",
-      maxItems: 8,
       items: {
         type: "object",
         properties: {

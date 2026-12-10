@@ -69,7 +69,7 @@ Pasting “Yes, that works.” produces no proposals and a notice that a bare ye
 ## Failure handling
 
 - Each Gemini attempt has a 25-second timeout by default.
-- The API tries the primary model twice, then the fallback model.
+- The API makes up to three attempts: primary, then the fallback model twice. Temporary 503, 429, timeout and network failures wait briefly before retrying.
 - The frontend keeps the request or reply text when a call fails and lets the user retry or edit decisions by hand.
 - The three samples can return a clearly labelled saved rule-based result when Gemini is unavailable.
 - Rate limiting returns a readable message and keeps the user's text.
@@ -98,7 +98,7 @@ npm run test:e2e
 
 At the time of writing:
 
-- Backend Vitest: 31 tests passing.
+- Backend Vitest: 33 tests passing.
 - Frontend Vitest: 41 tests passing.
 - Playwright: 1 end-to-end journey passing.
 - Typecheck: backend and frontend passing.
