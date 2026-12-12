@@ -45,6 +45,13 @@ export class ProviderError extends Error {
 
 export const retryableStatuses = new Set([408, 425, 429, 500, 502, 503, 504]);
 
+/**
+ * Groq rejects structured-output generations that fail its own JSON Schema check with
+ * HTTP 400 and `json_validate_failed`. The request itself is valid; the generated JSON was
+ * not, so a fresh attempt can succeed. Other 400s remain permanent request failures.
+ */
+const retryableGroqErrorCodes = new Set(["json_validate_failed", "json_schema_validation_failed"]);
+
 export function redactSecrets(value: string): string {
   return [config.GEMINI_API_KEY, config.GROQ_API_KEY]
     .filter((secret): secret is string => Boolean(secret))
@@ -52,7 +59,12 @@ export function redactSecrets(value: string): string {
 }
 
 function safeMessage(value: unknown): string {
-  const message = value instanceof Error ? value.message : "Request failed";
+  const message =
+    typeof value === "string"
+      ? value
+      : value instanceof Error
+        ? value.message
+        : "Request failed";
   return redactSecrets(message).replace(/\s+/g, " ").slice(0, 400);
 }
 
@@ -253,11 +265,12 @@ async function callGroq(call: ProviderCall): Promise<string> {
   if (!response.ok) {
     const raw = await response.text().catch(() => "");
     const parsed = parseGroqError(raw);
+    const code = parsed.code ?? `HTTP_${response.status}`;
     throw new ProviderError("groq", {
       status: response.status,
-      code: parsed.code ?? `HTTP_${response.status}`,
+      code,
       message: safeMessage(parsed.message ?? raw),
-      retryable: retryableStatuses.has(response.status),
+      retryable: retryableStatuses.has(response.status) || retryableGroqErrorCodes.has(code),
       retryAfterMs: retryAfterFromHeaders(response.headers),
     });
   }
