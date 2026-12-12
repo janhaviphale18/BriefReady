@@ -1,217 +1,344 @@
 # BriefReady
 
-BriefReady turns a vague client request into a scope receipt before the work starts. Paste the message, label every decision, see the two builds the same words allow, read the client reply, and leave with a receipt that separates agreed scope from open decisions.
+**Try to break the brief before it breaks the project.**
 
-No account. No database. Saved briefs stay in the browser.
+BriefReady turns a vague client request into a scope receipt before the work starts. A freelancer pastes the client's message, and BriefReady separates what is confirmed from what is unclear and what is missing. It then shows two different builds the same words allow, reads the client's reply, and produces an editable brief that keeps agreed scope apart from open decisions.
 
-## The required demo
+A request like *"Add booking to our website soon"* can mean a simple enquiry form or a live slot-booking system. Both are valid readings of the words. BriefReady makes that gap visible while there is still time to settle it.
 
-Paste:
+**Live demo:** Not deployed yet · **Repository:** `https://github.com/janhaviphale18/BriefReady`
 
-> I want a modern website for my restaurant. Customers should be able to book tables soon. We will provide the menu.
+AI proposes, code checks, the human decides. Nothing becomes a confirmed requirement until the user approves it.
 
-The check should show booking, style and date as Unclear, the menu supplier as Confirmed, and payment, pages and finish line as Missing.
+## Table of Contents
 
-Paste the reply:
+- [Features](#features)
+- [The Three USPs](#the-three-usps)
+- [How It Works](#how-it-works)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
+- [Try the Demo](#try-the-demo)
+- [Environment Variables](#environment-variables)
+- [Available Scripts](#available-scripts)
+- [API Documentation](#api-documentation)
+- [Deployment](#deployment)
+- [Privacy and Security](#privacy-and-security)
+- [Testing](#testing)
+- [Evaluation Plan](#evaluation-plan)
+- [Troubleshooting](#troubleshooting)
+- [Known Limitations](#known-limitations)
+- [Roadmap](#roadmap)
+- [Team](#team)
+- [AI Disclosure](#ai-disclosure)
+- [License](#license)
 
-> Customers must choose a time slot. We don't need online payment. Launch by 20 January. The design might be simple.
+## Features
 
-Approve booking, launch and payment; reject the style proposal. The receipt then shows booking and the date as Confirmed, payment as Excluded and style as Unclear. The style decision stays open in the receipt and checklist.
+- **Paste:** one client request, 20 to 4000 characters, with three built-in samples. The original text stays visible and unchanged on every step.
+- **Label:** every item is marked Confirmed, Unclear, Missing or Excluded, with an exact quote from the request. Hovering an item highlights its quote in the original text.
+- **Vague-word detection:** terms such as "soon", "modern" and "simple" are underlined with an explanation of the decision they leave open.
+- **Loophole Test:** up to three cards, each showing two outcomes that differ in exactly one undecided thing, drawn as mini website previews.
+- **Client questions:** up to five prioritised questions in plain language, ready to copy and send.
+- **Reply review:** paste the client's answer and review each proposed change with its before and after, exact quote and warnings. Accept, edit or reject each one, and undo the last verdict.
+- **Verdict Ledger:** a timeline of replies, proposals and decisions.
+- **Scope Receipt:** settled and open decisions, which checklist items each open decision holds up, and a deliverables checklist with "done when" or "To be confirmed".
+- **Editable brief:** the original request, confirmed requirements, unclear wording, missing decisions, checklist and client questions in one document. Edit it, copy it, or download it as Markdown.
+- **My briefs:** saved briefs stay in the browser and can be reopened, renamed or deleted.
+- **Honest fallbacks:** built-in samples have clearly labelled deterministic results. Other requests use live AI when configured. If both providers fail, BriefReady returns `AI_UNAVAILABLE` and preserves the original text.
 
-The three built-in samples have a saved, clearly labelled rule-based result. Other requests are checked live with Gemini, falling back to Groq if Gemini fails, or with the labelled offline rules engine when no AI provider is configured.
+## The Three USPs
 
-## Stack
+1. **Single-decision Loophole Test.** Each card is tied to one open decision and cannot change a confirmed one. Instead of asking "what is missing?", it asks "which of these did you mean?", which a non-technical client can answer.
+2. **Verdict Ledger.** Every change follows the chain reply → proposal → exact quote → user approval, with a before and after view. Entries are never silently altered.
+3. **Scope Receipt with blockers.** Shows which checklist items each open decision holds up, so the freelancer sees what can be planned now and what is waiting.
 
-- Frontend: Next.js 16, React 19, TypeScript, Tailwind CSS 4, Radix UI, lucide-react, Motion, Zustand with browser persistence.
-- Backend: Express 5, Zod, helmet, express-rate-limit, `@google/genai`, Groq's OpenAI-compatible API over native `fetch`.
-- Tests: Vitest for backend and frontend domain code, one Playwright end-to-end journey.
-- Deployment: two Vercel projects (frontend and backend) from one GitHub repository.
+## How It Works
 
-## Run locally
+**Flow:** Paste → Label → Fork → Reply → Receipt
 
-Requirements: Node.js 22 or newer and npm.
+| Status | Meaning |
+|---|---|
+| Confirmed | The client stated it and the quote exists in their text |
+| Unclear | Mentioned, but open to more than one meaning |
+| Missing | Not mentioned, but needed to define the work |
+| Excluded | The client explicitly said it is not needed |
+
+### Checks run in code after every AI response
+
+- The response must match the expected schema (Zod).
+- A quote must appear in the source text, otherwise the item cannot be Confirmed.
+- Hedged statements ("maybe", "might", "later", "not sure") stay Unclear.
+- Negated statements never become positive requirements.
+- A bare "yes" or "sounds good" creates no requirement.
+- Loophole cards are generated only for open decisions.
+- A reply that conflicts with a confirmed item is flagged, never silently overwritten.
+
+These checks reduce errors but do not prove an interpretation is correct. Human review remains part of the workflow.
+
+### How client replies are handled
+
+| Client reply | BriefReady behaviour |
+|---|---|
+| "No, we need five pages." | Records the rejection and proposes "five pages" |
+| "Yes, that works." | Changes nothing and asks the client to state the requirement |
+| "We also need payment integration." | Proposes a new requirement |
+| "We don't need online payment." | Proposes Excluded |
+| "Maybe payments later." | Stays open and adds a follow-up question |
+
+Ranking, blockers, the ledger and the brief are deterministic code, not AI output.
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js 16 (App Router), React 19, TypeScript |
+| Styling | Tailwind CSS 4 |
+| UI components | Radix UI, lucide-react, Motion |
+| Client state | Zustand with browser persistence |
+| Backend | Express 5, TypeScript |
+| Validation | Zod |
+| Backend security | helmet, express-rate-limit |
+| AI (primary) | Google Gemini through `@google/genai` |
+| AI (fallback) | Groq, OpenAI-compatible API over native `fetch` |
+| Offline fallback | Labelled rule-based engine |
+| Testing | Vitest, Playwright |
+| Hosting | Vercel (two projects), GitHub |
+
+There is no database and no login. Saved briefs live in the browser.
+
+## Project Structure
+
+```
+BriefReady/
+├── backend/
+│   ├── src/
+│   │   ├── routes/          analyze, reply, health
+│   │   ├── llm/             provider clients, prompts, fallback order
+│   │   ├── validators/      quote, hedge, negation and conflict checks
+│   │   └── schemas/         Zod schemas
+│   ├── tests/
+│   ├── api/                 Vercel entry point
+│   ├── vercel.json
+│   └── package.json
+├── frontend/
+│   ├── app/                 landing page and workspace
+│   ├── components/          paste, label, fork, reply, receipt, ledger
+│   ├── lib/                 ranking, blockers, ledger, brief, store
+│   ├── tests/
+│   └── package.json
+├── docs/
+│   ├── submission.md
+│   ├── architecture.md
+│   └── ai-disclosure.md
+├── package.json
+└── README.md
+```
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js 22 or newer and npm
+- Git
+- A Gemini API key (optional for local use, see below)
+
+### 1. Clone and install
 
 ```bash
+git clone https://github.com/janhaviphale18/BriefReady.git
+cd BriefReady
 npm install --prefix backend
 npm install --prefix frontend
 ```
 
-### Add AI provider keys
+### 2. Configure the backend
 
-Gemini is the primary provider. Groq is optional and becomes the automatic fallback when Gemini fails.
+Copy `backend/.env.example` to `backend/.env` (PowerShell: `Copy-Item backend/.env.example backend/.env`).
 
-1. Open <https://aistudio.google.com/apikey> in a browser.
-2. Sign in with the Google account that should own the API usage.
-3. Choose **Create API key** and select or create a Google Cloud project when prompted.
-4. Copy the key. Do not paste it into chat, source code or a commit.
-5. Create `backend/.env` from `backend/.env.example` and set:
+To enable Gemini:
 
-```dotenv
-GEMINI_API_KEY=your-key-here
-GEMINI_MODEL=gemini-3.8-flash
-GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
-GROQ_API_KEY=
-GROQ_MODEL=openai/gpt-oss-20b
-AI_PRIMARY_PROVIDER=gemini
-AI_FALLBACK_PROVIDER=groq
-LLM_MODE=auto
-PORT=8080
-```
+1. Open <https://aistudio.google.com/apikey> and sign in.
+2. Choose **Create API key** and select a Google Cloud project when asked.
+3. Copy the key into `GEMINI_API_KEY` in `backend/.env`. Never paste it into source code or a commit.
 
-6. Optional: create a Groq key at <https://console.groq.com/keys>, set `GROQ_API_KEY`, and keep `GROQ_MODEL=openai/gpt-oss-20b`. The app starts and Gemini works without this key.
-7. Start the backend and call `http://localhost:8080/api/health`. It reports `aiConfigured`, the selected providers, each provider's configured state and the active model names.
+Groq is optional. Create a key at <https://console.groq.com/keys> and set `GROQ_API_KEY` to enable automatic fallback when Gemini fails.
 
-If no key is set, `LLM_MODE=auto` uses the offline rules engine. If Gemini fails while Groq is configured, the same request is sent to Groq and the response reports `provider: "groq"`. If both fail, the API returns `AI_UNAVAILABLE` and the user's text stays in the browser. Force the deterministic engine with `LLM_MODE=rules` for a local demo.
+Without any key, `LLM_MODE=auto` uses the offline rules engine. Set `LLM_MODE=rules` to force it for a local demo.
 
-Model access and free-tier limits can differ by account and region. Change `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` or `GROQ_MODEL` in `backend/.env`; the rest of the app does not need to change.
-
-### Start both apps
-
-Terminal 1:
+### 3. Start both apps
 
 ```bash
 npm run dev:backend
 ```
 
-Terminal 2:
+In a second terminal:
 
 ```bash
 npm run dev:frontend
 ```
 
-Open <http://localhost:3000>. The Next.js server proxies `/api/*` to `BACKEND_URL`, which defaults to `http://localhost:8080`.
+Open <http://localhost:3000>. The frontend proxies `/api/*` to `BACKEND_URL`, which defaults to `http://localhost:8080`. Check the backend at <http://localhost:8080/api/health>.
 
-## Environment variables
+## Try the Demo
 
-Backend (`backend/.env`):
+Paste this request:
+
+> I want a modern website for my restaurant. Customers should be able to book tables soon. We will provide the menu.
+
+You should see booking, visual style and launch date as **Unclear**, the menu supplier as **Confirmed**, and payment, pages and finish line as **Missing**.
+
+Paste this client reply:
+
+> Customers must choose a time slot. We don't need online payment. Launch by 20 January. The design might be simple.
+
+Approve the booking, launch and payment proposals and reject the style proposal. The receipt then shows booking and launch date as Confirmed, online payment as Excluded and visual style as Unclear. Pages and finish line remain open and are shown as blockers. Replying "Yes, that works." afterwards changes nothing.
+
+The three built-in samples use clearly labelled deterministic results. Other requests are analysed using Gemini with Groq fallback when configured. If no AI provider is configured, the labelled offline rules engine is used. If configured providers fail, BriefReady returns `AI_UNAVAILABLE` without substituting a sample.
+
+## Environment Variables
+
+### Backend (`backend/.env`)
 
 | Variable | Default | Purpose |
-| --- | --- | --- |
-| `GEMINI_API_KEY` | empty | Enables Gemini. Never commit it. |
-| `GEMINI_MODEL` | `gemini-3.8-flash` | Primary Gemini model. |
-| `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | Gemini-only retry model. |
-| `GROQ_API_KEY` | empty | Optional secondary provider. Never commit it. |
-| `GROQ_MODEL` | `openai/gpt-oss-20b` | Groq model used for fallback. |
-| `AI_PRIMARY_PROVIDER` | `gemini` | First provider attempted: `gemini` or `groq`. |
-| `AI_FALLBACK_PROVIDER` | `groq` | Second provider: `gemini`, `groq` or `none`. |
-| `LLM_MODE` | `auto` | `auto`, `gemini` or `rules`. `gemini` forces the AI path for legacy setups. |
-| `AI_TIMEOUT_MS` | `25000` | Timeout for each model attempt, 5–60 seconds. |
-| `RATE_LIMIT_MAX` | `20` | Requests per 15 minutes per browser. |
-| `PORT` | `8080` | Local Express port. |
+|---|---|---|
+| `GEMINI_API_KEY` | empty | Enables Gemini. Never commit it |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Primary Gemini model |
+| `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | Gemini retry model |
+| `GROQ_API_KEY` | empty | Optional secondary provider |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` | Groq model used for fallback |
+| `AI_PRIMARY_PROVIDER` | `gemini` | First provider tried: `gemini` or `groq` |
+| `AI_FALLBACK_PROVIDER` | `groq` | Second provider: `gemini`, `groq` or `none` |
+| `LLM_MODE` | `auto` | `auto`, `gemini` or `rules` |
+| `AI_TIMEOUT_MS` | `25000` | Timeout per model attempt, 5 to 60 seconds |
+| `RATE_LIMIT_MAX` | `20` | Requests per 15 minutes per browser |
+| `PORT` | `8080` | Local Express port |
 
-Frontend (`frontend/.env.local`):
+### Frontend (`frontend/.env.local`)
 
 | Variable | Default | Purpose |
-| --- | --- | --- |
-| `BACKEND_URL` | `http://localhost:8080` | Target of the Next.js `/api/*` rewrite. No trailing slash. |
+|---|---|---|
+| `BACKEND_URL` | `http://localhost:8080` | Target of the `/api/*` rewrite, no trailing slash |
 
-On Vercel, set `AI_TIMEOUT_MS=15000` for the backend so three attempts fit inside the 60-second function limit.
+Model access and free-tier limits can differ by account and region. Change the model variables if a model is unavailable.
 
-## Commands
+## Available Scripts
 
-From the repository root:
+Run from the repository root.
 
-| Command | What it does |
-| --- | --- |
-| `npm run typecheck` | Type-checks backend and frontend. |
-| `npm test` | Runs backend and frontend Vitest suites. |
-| `npm run build` | Builds the backend with `tsc` and the frontend with Next.js. |
-| `npm run test:e2e` | Runs the Playwright demo journey. |
-| `npm run dev:backend` | Starts the Express API with `tsx watch`. |
-| `npm run dev:frontend` | Starts Next.js in development. |
+| Command | Description |
+|---|---|
+| `npm run dev:backend` | Start the Express API with `tsx watch` |
+| `npm run dev:frontend` | Start Next.js in development |
+| `npm run typecheck` | Type-check backend and frontend |
+| `npm test` | Run backend and frontend Vitest suites |
+| `npm run build` | Build the backend with `tsc` and the frontend with Next.js |
+| `npm run test:e2e` | Run the Playwright demo journey |
 
-The Playwright test starts both servers itself with `LLM_MODE=rules`, so it does not need a Gemini key.
+The Playwright test starts both servers with `LLM_MODE=rules`, so it needs no API key.
 
-## API
+## API Documentation
+
+All routes are under `/api`. Requests are validated with Zod.
 
 | Route | Purpose |
-| --- | --- |
-| `POST /api/analyze` | `{ request }` → labelled requirements, vague terms and fork cards. |
-| `POST /api/reply` | `{ request, reply, requirements }` → proposals with exact quotes, warnings and follow-ups. |
-| `GET /api/health` | Provider mode, configured providers, model names, saved sample count and current time. |
+|---|---|
+| `POST /api/analyze` | `{ request }` → labelled requirements, vague terms, Loophole cards and questions |
+| `POST /api/reply` | `{ request, reply, requirements }` → proposals with exact quotes, warnings and follow-ups |
+| `GET /api/health` | Provider mode, configured providers, model names and current time |
 
-Requests are validated with Zod. Responses carry `engine`, `provider`, `model`, `attempts`, `saved` and `notice` fields so the UI can label the provider that actually answered, rule-based results and saved samples honestly.
+Responses include `engine`, `provider`, `model`, `attempts`, `saved` and `notice` fields so the interface can say which provider answered and whether a result is rule-based or a saved sample.
 
-## Deploy to GitHub and Vercel
+If every provider fails, the API returns `AI_UNAVAILABLE` and the user's text stays in the browser.
 
-### 1. Create the GitHub repository
+## Deployment
 
-1. Sign in at <https://github.com>.
-2. Choose **New repository**, name it `briefready`, and keep it private or public.
-3. Do not add another README, `.gitignore` or licence; this repository already has them.
-4. In this checkout, run:
+BriefReady deploys as two Vercel projects from one GitHub repository.
+
+**Backend:** set the root directory to `backend` and the framework preset to **Other**. Add the backend environment variables, setting `AI_TIMEOUT_MS=15000` so three attempts fit inside the 60-second function limit. Check `https://<backend>.vercel.app/api/health` returns `ok: true`.
+
+**Frontend:** set the root directory to `frontend` and keep the **Next.js** preset. Add `BACKEND_URL=https://<backend>.vercel.app` with no trailing slash.
+
+The Next.js rewrite sends `/api/*` to the backend, so the browser needs no CORS setup.
+
+Before sharing the link, turn off Vercel Authentication for the production deployment in each project's **Settings → Deployment Protection**, then open both URLs in a private window.
+
+## Privacy and Security
+
+- The request and reply are sent to Google Gemini, or to Groq when Gemini fails, only when the user presses a check button. The interface warns users not to paste confidential or personal details.
+- Free-tier terms for AI providers can allow submitted content to be used to improve their products. Review the current terms before using real client data.
+- The server does not log request text and does not store it. Saved briefs stay in the browser's local storage and are lost if site data is cleared.
+- API keys are read only by the backend.
+- Input size limits, rate limiting and `helmet` headers are enabled.
+- Client text is treated as untrusted data in every prompt, and quotes must exist in the source.
+- Every change to the scope requires the user's approval.
+
+## Testing
 
 ```bash
-git remote add origin https://github.com/YOUR-USERNAME/briefready.git
-git branch -M main
-git push -u origin main
+npm run typecheck
+npm test
+npm run test:e2e
 ```
 
-`YOUR-USERNAME` is the only value to replace. GitHub will ask for a credential or a personal access token if Git is not already signed in.
+Vitest covers the domain logic and validators (quote checks, hedges, negation, bare agreement, conflicts, ranking, blockers and brief generation). One Playwright test runs the demo journey above.
 
-### 2. Deploy the backend project
+## Evaluation Plan
 
-1. In Vercel choose **Add New → Project** and import the GitHub repository.
-2. Set **Root Directory** to `backend`.
-3. Set **Framework Preset** to **Other**. Leave the build command as the repository default; the backend `vercel.json` runs `npm run build` and exposes `api/index.js`.
-4. Add these Environment Variables for Production, Preview and Development:
+These are proposed targets, not measured results.
 
-```text
-GEMINI_API_KEY=your-key-here
-GEMINI_MODEL=gemini-3.8-flash
-GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
-GROQ_API_KEY=your-groq-key-here
-GROQ_MODEL=openai/gpt-oss-20b
-AI_PRIMARY_PROVIDER=gemini
-AI_FALLBACK_PROVIDER=groq
-LLM_MODE=auto
-AI_TIMEOUT_MS=15000
-RATE_LIMIT_MAX=20
-```
+| Metric | Target |
+|---|---|
+| Planted gaps detected | at least 80% |
+| Unsupported or wrong confirmations | at most 2% |
+| Questions rated relevant | at least 80% |
+| Median time to an editable brief | under 60 seconds |
 
-5. Deploy, then open `https://YOUR-BACKEND.vercel.app/api/health`. It should return `ok: true`.
+The plan is a benchmark of 24 website requests (16 for development, 8 held back) with human reference answers written first, plus an experiment comparing Loophole cards with plain questions. Raw counts will be reported with precision and recall, since the held-back set is small.
 
-The backend `vercel.json` allows up to 60 seconds for the function. The rewrite sends every path to the Express app.
+## Troubleshooting
 
-### 3. Deploy the frontend project
+- **The frontend shows a connection error:** check that `BACKEND_URL` has no trailing slash and that `/api/health` on the backend responds.
+- **Results say "offline rules":** no AI key is set or `LLM_MODE=rules`. Add `GEMINI_API_KEY` and restart the backend.
+- **`AI_UNAVAILABLE` appears:** both providers failed, often because of rate limits. Wait and retry, or switch the model variables.
+- **A port is already in use:** the app uses 3000 for the frontend and 8080 for the backend. Stop the other program or change the port.
+- **The deployed link asks for a Vercel login:** turn off deployment protection for the production deployment.
+- **Saved briefs disappeared:** they live in the browser and are removed when site data is cleared.
 
-1. Import the same repository into a second Vercel project.
-2. Set **Root Directory** to `frontend`.
-3. Keep the framework preset as **Next.js**.
-4. Add `BACKEND_URL=https://YOUR-BACKEND.vercel.app` for Production, Preview and Development.
-5. Deploy, then open `https://YOUR-FRONTEND.vercel.app`.
+## Known Limitations
 
-The Next.js rewrite sends `/api/analyze`, `/api/reply` and `/api/health` to the backend, so the browser never needs a separate CORS setup.
+- English only, and limited to website requests.
+- The rules engine is deliberately conservative and is not a substitute for AI analysis.
+- Detection accuracy has not yet been measured on a held-back benchmark.
+- A real quote can still be misread, which is why human review stays in the workflow.
+- Saved briefs are local to one browser.
+- Free-tier limits and model availability are controlled by the providers and can change.
+- The brief is a working document, not a contract or legal advice.
 
-### 4. Turn off deployment protection and verify
+## Roadmap
 
-1. In each Vercel project open **Settings → Deployment Protection**.
-2. Set Vercel Authentication to **Disabled** for the Production deployment. Keep it on for previews if you prefer.
-3. Open the frontend URL in a private/incognito window. Confirm the landing page loads without a Vercel login.
-4. Run the restaurant demo end to end and confirm the receipt appears.
-5. Open the backend health URL in the same incognito window.
+Planned for the next round:
 
-If the frontend shows a connection error, check that `BACKEND_URL` has no trailing slash and that the backend deployment is healthy.
+1. **Private client reply page:** the client answers the choices through a link, and every answer still needs the freelancer's approval.
+2. **Change tracking:** compare later client messages with the agreed receipt and flag scope changes.
+3. **Hindi, Marathi and Hinglish requests,** with quotes kept in the original language and accuracy tested.
 
-## Privacy and AI
+Later: plain-language question rewriting, decision checklists for design and video projects, team workspaces and optional chat and email imports. Each step needs evidence of demand, accuracy in the new language or domain, and a privacy review.
 
-Requests and replies are sent to Google Gemini, or to Groq when Gemini fails, only when the user presses **Check the request** or **Read the reply**. The app does not log request text, does not store it on the server, and keeps saved briefs in the browser's local storage. The input carries the warning: “Your text is sent to Google Gemini or Groq only when you press check. Don't paste confidential or personal details.”
+Out of scope: legal contracts, e-signatures and general project management.
 
-AI proposes labels and proposals. Code checks that every quote appears in the source text and rejects hedged or negated confirmation. The freelancer approves, edits or rejects every change.
+## Team
 
-See [docs/ai-disclosure.md](docs/ai-disclosure.md) for the full disclosure.
+**Loophole Labs**, built by Janhavi Phale, Symbiosis Institute of Technology, Pune, for the TryHackingMe Hackathon.
 
-## Limitations
+## AI Disclosure
 
-- The app is English-only.
-- The rules engine is deterministic and deliberately conservative; it is not an AI substitute.
-- The brief is not a contract or legal advice.
-- Saved briefs are local to one browser and are lost if site data is cleared.
-- Free-tier rate limits and model availability are controlled by Google and Groq and can change. If a provider is rate-limited or unavailable, the fallback or the honest `AI_UNAVAILABLE` error is used.
-- Deployment was not performed from the build environment because no Vercel or GitHub credentials were available. The manual steps above are the complete path.
+AI tools assisted with research, strategy, the project presentation and code generation. All AI output was reviewed by the author. See [docs/ai-disclosure.md](docs/ai-disclosure.md) for details.
 
-## Documentation
+## License
 
-- [Submission notes](docs/submission.md)
-- [Architecture](docs/architecture.md)
-- [AI disclosure](docs/ai-disclosure.md)
+This project is licensed under the MIT License. See [LICENSE](LICENSE).
+
+---
+
+*BriefReady: challenge the brief before the work begins.*
