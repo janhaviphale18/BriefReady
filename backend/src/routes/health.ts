@@ -9,6 +9,7 @@ import {
   providerConfigured,
 } from "../config.js";
 import { samples } from "../domain/samples.js";
+import { buildAttemptPlan } from "../llm/client.js";
 
 export const healthRouter = Router();
 
@@ -23,6 +24,7 @@ healthRouter.get("/", (_request, response) => {
     fallbackProvider: config.AI_FALLBACK_PROVIDER === "none" ? null : config.AI_FALLBACK_PROVIDER,
     model: activeModel,
     fallbackModel: activeFallbackModel,
+    attemptOrder: aiMode === "rules" ? [] : buildAttemptPlan(),
     providers: {
       gemini: {
         configured: providerConfigured.gemini,
