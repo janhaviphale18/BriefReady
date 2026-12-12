@@ -71,10 +71,10 @@ describe("API client provider metadata", () => {
           mode: "gemini",
           provider: "gemini",
           fallbackProvider: "groq",
-          model: "gemini-3.8-flash",
+          model: "gemini-3.5-flash-lite",
           fallbackModel: "openai/gpt-oss-20b",
           providers: {
-            gemini: { configured: true, model: "gemini-3.8-flash", fallbackModel: "gemini-3.5-flash-lite" },
+            gemini: { configured: true, model: "gemini-3.5-flash-lite", fallbackModel: "gemini-3.5-flash-lite" },
             groq: { configured: true, model: "openai/gpt-oss-20b" },
           },
           savedSamples: 3,
