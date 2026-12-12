@@ -7,6 +7,12 @@ import { healthRouter } from "./routes/health.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import { config } from "./config.js";
 
+type HelmetFactory = (options: {
+  crossOriginResourcePolicy: { policy: "cross-origin" };
+}) => express.RequestHandler;
+
+const helmet = helmetModule.default as unknown as HelmetFactory;
+
 export function createApp(): express.Express {
   const app = express();
 
@@ -14,7 +20,7 @@ export function createApp(): express.Express {
   app.disable("x-powered-by");
 
   app.use(
-    helmetModule.default({
+    helmet({
       crossOriginResourcePolicy: { policy: "cross-origin" },
     }),
   );
