@@ -14,7 +14,7 @@ AI does not choose the final scope. It proposes. The freelancer approves, edits 
 The backend defaults to:
 
 - Primary provider: Gemini
-- Gemini models: `gemini-3.8-flash`, then `gemini-3.5-flash-lite` in Gemini-only mode
+- Gemini model: `gemini-3.5-flash-lite` by default; configurable through `GEMINI_MODEL`. Gemini-only retry model is configurable through `GEMINI_FALLBACK_MODEL`.
 - Secondary provider: Groq
 - Groq model: `openai/gpt-oss-20b`
 
