@@ -12,6 +12,7 @@ import type { AiProvider } from "../types.js";
 import {
   ProviderError,
   providers,
+  redactSecrets,
   type ProviderAdapter,
 } from "./providers.js";
 
@@ -154,7 +155,12 @@ function failureFromError(error: unknown, timedOut: boolean): Extract<AttemptOut
     ok: false,
     status: null,
     code: "NETWORK",
-    message: error instanceof Error ? error.message.slice(0, 400) : "Request failed",
+    message:
+      typeof error === "string"
+        ? redactSecrets(error).replace(/\s+/g, " ").slice(0, 400)
+        : error instanceof Error
+          ? redactSecrets(error.message).replace(/\s+/g, " ").slice(0, 400)
+          : "Request failed",
     retryable: true,
     retryAfterMs: null,
     hasContent: false,
@@ -329,6 +335,7 @@ export async function generateJson<T>(
       hasContent: outcome.hasContent,
       jsonParsed: outcome.jsonParsed,
       retryable: outcome.retryable,
+      message: outcome.message.slice(0, 200),
     });
 
     if (!outcome.retryable) {
