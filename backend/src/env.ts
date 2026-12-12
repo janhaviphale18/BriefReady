@@ -6,6 +6,7 @@ try {
   for (const [key, value] of Object.entries(file)) {
     if (process.env[key] === undefined) process.env[key] = value;
   }
-} catch {
-  void 0;
+} catch (error) {
+  const code = (error as NodeJS.ErrnoException).code ?? "UNKNOWN";
+  console.warn(`Could not load backend/.env (${code}); using the process environment only.`);
 }
