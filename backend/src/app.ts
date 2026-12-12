@@ -1,5 +1,5 @@
 import express from "express";
-import helmet from "helmet";
+import * as helmetModule from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { analyzeRouter } from "./routes/analyze.js";
 import { replyRouter } from "./routes/reply.js";
@@ -9,13 +9,16 @@ import { config } from "./config.js";
 
 export function createApp(): express.Express {
   const app = express();
+
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
+
   app.use(
-    helmet({
+    helmetModule.default({
       crossOriginResourcePolicy: { policy: "cross-origin" },
     }),
   );
+
   app.use(express.json({ limit: "32kb" }));
 
   const limiter = rateLimit({
@@ -36,6 +39,7 @@ export function createApp(): express.Express {
   app.use("/api/health", healthRouter);
   app.use("/api/analyze", limiter, analyzeRouter);
   app.use("/api/reply", limiter, replyRouter);
+
   app.use(notFound);
   app.use(errorHandler);
 
