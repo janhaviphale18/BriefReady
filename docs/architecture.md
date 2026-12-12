@@ -150,7 +150,7 @@ Response:
 {
   "engine": "gemini",
   "provider": "gemini",
-  "model": "gemini-3.8-flash",
+  "model": "gemini-3.5-flash-lite",
   "attempts": 1,
   "saved": false,
   "requirements": [],
@@ -179,7 +179,7 @@ Response:
 {
   "engine": "gemini",
   "provider": "gemini",
-  "model": "gemini-3.8-flash",
+  "model": "gemini-3.5-flash-lite",
   "attempts": 1,
   "saved": false,
   "proposals": [],
