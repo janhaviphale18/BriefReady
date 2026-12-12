@@ -112,6 +112,36 @@ describe("AI route integration with mocked providers", () => {
     expect(serialized).not.toContain("authorization");
   });
 
+  it("retries Groq when its structured output fails validation", async () => {
+    gemini.generateContent.mockRejectedValue(geminiError(503));
+    fetchMock
+      .mockResolvedValueOnce(groqError(400, "json_validate_failed", "Generated JSON does not match schema"))
+      .mockResolvedValueOnce(groqSuccess(emptyAnalysis));
+
+    const response = await request(app).post("/api/analyze").send({ request: demoRequest });
+
+    expect(response.status).toBe(200);
+    expect(response.body.provider).toBe("groq");
+    expect(response.body.attempts).toBe(3);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports the effective provider order without exposing keys", async () => {
+    const response = await request(app).get("/api/health");
+
+    expect(response.status).toBe(200);
+    expect(response.body.mode).toBe("gemini");
+    expect(response.body.provider).toBe("gemini");
+    expect(response.body.fallbackProvider).toBe("groq");
+    expect(response.body.attemptOrder).toEqual([
+      { provider: "gemini", model: "gemini-test" },
+      { provider: "groq", model: "groq-test" },
+      { provider: "groq", model: "groq-test" },
+    ]);
+    expect(JSON.stringify(response.body)).not.toContain("test-gemini-key");
+    expect(JSON.stringify(response.body)).not.toContain("test-groq-key");
+  });
+
   it("falls back on a rate-limited Gemini response", async () => {
     gemini.generateContent.mockRejectedValue(geminiError(429));
     fetchMock.mockResolvedValue(groqSuccess(emptyAnalysis));
