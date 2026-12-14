@@ -6,7 +6,7 @@ BriefReady turns a vague client request into a scope receipt before the work sta
 
 A request like *"Add booking to our website soon"* can mean a simple enquiry form or a live slot-booking system. Both are valid readings of the words. BriefReady makes that gap visible while there is still time to settle it.
 
-**Live demo:** Not deployed yet · **Repository:** `https://github.com/janhaviphale18/BriefReady`
+**Live demo:** `https://briefready-frontend-seven.vercel.app/` · **Repository:** `https://github.com/janhaviphale18/BriefReady`
 
 AI proposes, code checks, the human decides. Nothing becomes a confirmed requirement until the user approves it.
 
