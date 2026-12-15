@@ -59,12 +59,13 @@ const proposalSchema = z.object({
   createdAt: z.string(),
 });
 
-const analysisResponseSchema = z.object({
+export const analysisResponseSchema = z.object({
   engine: engineSchema,
   provider: engineSchema,
   model: z.string().optional(),
   attempts: z.number().int().nonnegative(),
   saved: z.boolean(),
+  sample: z.boolean(),
   requirements: z.array(requirementSchema),
   vagueTerms: z.array(vagueTermSchema),
   forks: z.array(forkCardSchema),
@@ -92,7 +93,7 @@ const errorResponseSchema = z.object({
   }),
 });
 
-const healthResponseSchema = z.object({
+export const healthResponseSchema = z.object({
   ok: z.boolean(),
   aiConfigured: z.boolean(),
   mode: engineSchema,
@@ -100,6 +101,14 @@ const healthResponseSchema = z.object({
   fallbackProvider: engineSchema.nullable(),
   model: z.string(),
   fallbackModel: z.string().nullable(),
+  extraction: z.enum(["ai", "rules"]),
+  capabilities: z.object({
+    analysis: z.boolean(),
+    reply: z.boolean(),
+    scopeGraph: z.boolean(),
+    simulation: z.boolean(),
+    drift: z.boolean(),
+  }),
   providers: z.object({
     gemini: z.object({
       configured: z.boolean(),
@@ -136,7 +145,7 @@ async function postJson(path: string, body: unknown): Promise<unknown> {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(95000),
+      signal: AbortSignal.timeout(110000),
     });
   } catch (error) {
     const timedOut = error instanceof DOMException && error.name === "TimeoutError";

@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import { analyzeRequest, readReply } from "./api";
+import { dexieStateStorage } from "./storage/stateStorage";
 import { buildBrief } from "./brief";
 import { buildForks, rankOpenDecisions } from "./ranking";
 import { decisionFor } from "./decisions";
@@ -49,6 +50,7 @@ interface WorkspaceStore {
   hydrated: boolean;
   step: number;
   request: string;
+  analysedRequest: string;
   requirements: Requirement[];
   vagueTerms: VagueTerm[];
   availableForks: ForkCard[];
@@ -62,6 +64,7 @@ interface WorkspaceStore {
   analysisEngine: Engine | null;
   analysisNotice: string;
   analysisSaved: boolean;
+  requestDirty: boolean;
   currentBriefId: string | null;
   currentBriefName: string;
   draftReply: string;
@@ -71,6 +74,7 @@ interface WorkspaceStore {
   notice: string;
   history: UndoSnapshot[];
   setHydrated: (value: boolean) => void;
+  refreshDerived: () => void;
   setRequest: (request: string) => void;
   setStep: (step: number) => void;
   setDraftReply: (reply: string) => void;
@@ -94,6 +98,7 @@ interface WorkspaceStore {
 interface PersistedWorkspace {
   step: number;
   request: string;
+  analysedRequest: string;
   requirements: Requirement[];
   vagueTerms: VagueTerm[];
   availableForks: ForkCard[];
@@ -107,6 +112,7 @@ interface PersistedWorkspace {
   analysisEngine: Engine | null;
   analysisNotice: string;
   analysisSaved: boolean;
+  requestDirty: boolean;
   currentBriefId: string | null;
   currentBriefName: string;
   draftReply: string;
@@ -116,6 +122,7 @@ const initialState = {
   hydrated: false,
   step: 0,
   request: "",
+  analysedRequest: "",
   requirements: [] as Requirement[],
   vagueTerms: [] as VagueTerm[],
   availableForks: [] as ForkCard[],
@@ -129,6 +136,7 @@ const initialState = {
   analysisEngine: null as Engine | null,
   analysisNotice: "",
   analysisSaved: false,
+  requestDirty: false,
   currentBriefId: null as string | null,
   currentBriefName: "",
   draftReply: "",
@@ -266,13 +274,33 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
     (set, get) => ({
       ...initialState,
       setHydrated: (value) => set({ hydrated: value }),
+      refreshDerived: () => {
+        const state = get();
+        const derived = derive(
+          state.request,
+          state.requirements,
+          state.vagueTerms,
+          state.availableForks,
+          state.briefEdited,
+          state.briefDraft,
+        );
+        set({ ...derived, hydrated: true });
+      },
       setRequest: (request) => {
         const state = get();
-        if (state.requirements.length > 0 && request !== state.request) {
-          set({ ...initialState, hydrated: true, request });
+        if (request === state.request) return;
+        if (state.requirements.length > 0) {
+          const dirty = request !== state.analysedRequest;
+          set({
+            request,
+            requestDirty: dirty,
+            notice: dirty
+              ? "The request changed. Re-run the check so every quote matches the new text."
+              : "",
+          });
           return;
         }
-        set({ request });
+        set({ request, requestDirty: false });
       },
       setStep: (step) => {
         const state = get();
@@ -309,7 +337,10 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           analysisEngine: null,
           analysisNotice: "",
           analysisSaved: false,
+          requestDirty: false,
           history: [],
+          currentBriefId: null,
+          currentBriefName: "",
         });
         try {
           const result = await analyzeRequest(request);
@@ -318,6 +349,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             analysing: false,
             step: 1,
             request,
+            analysedRequest: request,
             requirements: result.requirements,
             vagueTerms: result.vagueTerms,
             availableForks: result.forks,
@@ -329,7 +361,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             ],
             analysisEngine: result.engine,
             analysisNotice: result.notice,
-            analysisSaved: result.saved,
+            analysisSaved: result.sample,
+            requestDirty: false,
             notice: "",
             history: [],
           });
@@ -617,6 +650,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           ...initialState,
           hydrated: true,
           request: brief.data.request,
+          analysedRequest: brief.data.request,
           requirements: brief.data.requirements,
           vagueTerms: brief.data.vagueTerms,
           availableForks: brief.data.forks,
@@ -630,6 +664,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           analysisEngine: brief.data.analysisEngine,
           analysisNotice: brief.data.analysisNotice,
           analysisSaved: brief.data.analysisSaved,
+          requestDirty: false,
           step:
             brief.data.requirements.length === 0
               ? 0
@@ -645,9 +680,11 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
     }),
     {
       name: "briefready-workspace-v1",
+      storage: createJSONStorage(() => dexieStateStorage),
       partialize: (state): PersistedWorkspace => ({
         step: state.step,
         request: state.request,
+        analysedRequest: state.analysedRequest,
         requirements: state.requirements,
         vagueTerms: state.vagueTerms,
         availableForks: state.availableForks,
@@ -661,11 +698,13 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         analysisEngine: state.analysisEngine,
         analysisNotice: state.analysisNotice,
         analysisSaved: state.analysisSaved,
+        requestDirty: state.requestDirty,
         currentBriefId: state.currentBriefId,
         currentBriefName: state.currentBriefName,
         draftReply: state.draftReply,
       }),
       onRehydrateStorage: () => (state) => {
+        state?.refreshDerived();
         state?.setHydrated(true);
       },
     },

@@ -1,12 +1,20 @@
 {
   "name": "briefready",
   "private": true,
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev:frontend": "npm --prefix frontend run dev",
     "dev:backend": "npm --prefix backend run dev",
     "build": "npm --prefix backend run build && npm --prefix frontend run build",
     "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
+    "lint": "npm --prefix backend run lint && npm --prefix frontend run lint",
+    "check:comments": "node scripts/check-comments.mjs",
+    "fix:comments": "node scripts/check-comments.mjs --fix",
     "test": "npm --prefix backend test && npm --prefix frontend test",
-    "test:e2e": "npm --prefix frontend run test:e2e"
+    "test:contract": "npm --prefix backend run test:contract && npm --prefix frontend run test:contract",
+    "test:e2e": "npm --prefix frontend run test:e2e",
+    "verify": "npm run typecheck && npm run lint && npm run check:comments && npm test && npm run build"
   }
 }

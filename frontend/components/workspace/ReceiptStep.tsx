@@ -137,7 +137,7 @@ export function ReceiptStep({ onSave }: { onSave: () => void }) {
         <p className="print-hide flex items-start gap-2 rounded-xl border border-unclear/25 bg-unclear/5 px-3.5 py-3 text-xs font-semibold leading-relaxed text-unclear">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           {analysisSaved
-            ? "Saved sample result, rule-based. This is not a fresh AI call."
+            ? "Sample request. Rule-based result, not an AI call on your text."
             : analysisNotice || "Rule-based result. This is not an AI call."}
         </p>
       )}

@@ -1,7 +1,8 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import type { BriefSnapshot, SavedBrief } from "./types";
 import { createId } from "./ledger";
+import { dexieStateStorage } from "./storage/stateStorage";
 
 interface SaveInput {
   id?: string | null;
@@ -50,6 +51,7 @@ export const useBriefLibrary = create<BriefLibraryStore>()(
     }),
     {
       name: "briefready-library-v1",
+      storage: createJSONStorage(() => dexieStateStorage),
       partialize: (state) => ({ briefs: state.briefs }),
       onRehydrateStorage: () => (state) => {
         state?.setHydrated(true);

@@ -1,5 +1,6 @@
-const memory = new Map<string, string>();
+import "fake-indexeddb/auto";
 
+const memory = new Map<string, string>();
 const storage: Storage = {
   get length() {
     return memory.size;

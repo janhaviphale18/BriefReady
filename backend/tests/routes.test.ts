@@ -23,6 +23,14 @@ describe("API", () => {
     expect(response.body.mode).toBe("rules");
     expect(response.body.aiConfigured).toBe(false);
     expect(JSON.stringify(response.body)).not.toContain("API_KEY");
+    expect(response.body.extraction).toBe("rules");
+    expect(response.body.capabilities).toEqual({
+      analysis: true,
+      reply: true,
+      scopeGraph: false,
+      simulation: false,
+      drift: false,
+    });
   });
 
   it("rejects a request that is too short", async () => {
@@ -32,12 +40,14 @@ describe("API", () => {
     expect(response.body.error.keepText).toBe(true);
   });
 
-  it("returns the labelled saved result for the demo sample", async () => {
+  it("returns the labelled sample result for the demo sample", async () => {
     const response = await request(app).post("/api/analyze").send({ request: demoRequest });
     expect(response.status).toBe(200);
     expect(response.body.engine).toBe("rules");
-    expect(response.body.saved).toBe(true);
-    expect(response.body.notice).toContain("Saved sample result");
+    expect(response.body.saved).toBe(false);
+    expect(response.body.sample).toBe(true);
+    expect(response.body.notice).toContain("Sample request");
+    expect(response.body.notice).not.toContain("Saved sample");
     const booking = response.body.requirements.find(
       (item: { decisionKey: string }) => item.decisionKey === "booking",
     );

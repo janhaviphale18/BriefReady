@@ -306,7 +306,7 @@ export function readReplyRules(reply: string, current: ReplyRequest["requirement
 
 export function analysisNotice(sample: boolean, aiConfigured: boolean): string {
   if (sample) {
-    return "Saved sample result. Rule-based, not an AI call. Configure an AI provider to analyse any request.";
+    return "Sample request. Rule-based result only, not an AI call on your text. Configure an AI provider to analyse any request.";
   }
   if (!aiConfigured) {
     return "Offline rules mode. No AI provider is configured, so this is rule-based, not AI.";

@@ -17,6 +17,7 @@ function round(item: Proposal): ReplyRound {
 function baseState(item: Proposal, status: "Unclear" | "Missing" = "Unclear") {
   useWorkspaceStore.setState({
     request: demoRequest,
+    analysedRequest: demoRequest,
     requirements: [requirement("booking", status, status === "Unclear" ? "Enquiry or live slots" : "Not decided")],
     availableForks: [],
     forks: [],
@@ -178,7 +179,7 @@ describe("workspace store", () => {
     expect(useWorkspaceStore.getState().request).toBe(demoRequest);
   });
 
-  it("clears the analysis when the request changes after a check", () => {
+  it("keeps the analysis and marks the request dirty when the text changes", () => {
     const item = proposal("booking");
     baseState(item);
     useWorkspaceStore.setState({ step: 3, currentBriefId: "saved-1", currentBriefName: "Restaurant" });
@@ -187,12 +188,23 @@ describe("workspace store", () => {
 
     const state = useWorkspaceStore.getState();
     expect(state.request).toBe("A different client brief that needs a new website.");
-    expect(state.requirements).toEqual([]);
-    expect(state.replyRounds).toEqual([]);
-    expect(state.proposals).toEqual([]);
-    expect(state.ledger).toEqual([]);
-    expect(state.briefDraft).toBe("");
-    expect(state.step).toBe(0);
+    expect(state.requirements).toHaveLength(1);
+    expect(state.replyRounds).toHaveLength(1);
+    expect(state.proposals).toHaveLength(1);
+    expect(state.requestDirty).toBe(true);
+    expect(state.notice).toContain("Re-run the check");
+    expect(state.step).toBe(3);
+  });
+
+  it("clears the dirty flag when the same request is restored", () => {
+    const item = proposal("booking");
+    baseState(item);
+    useWorkspaceStore.getState().setRequest("A different client brief that needs a new website.");
+    useWorkspaceStore.getState().setRequest(demoRequest);
+
+    const state = useWorkspaceStore.getState();
+    expect(state.requestDirty).toBe(false);
+    expect(state.requirements).toHaveLength(1);
   });
 
   it("keeps the analysis when the request text is unchanged", () => {

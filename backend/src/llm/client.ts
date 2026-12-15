@@ -84,10 +84,6 @@ type AttemptOutcome<T> =
 const maxBackoffMs = 8000;
 const maxRetryAfterMs = 15000;
 
-/**
- * Builds at most three attempts. With two configured providers the primary is tried once,
- * then the fallback provider twice. With one provider, that provider's own model plan is used.
- */
 export function buildAttemptPlan(): AttemptStep[] {
   const primary = config.AI_PRIMARY_PROVIDER;
   const fallback = config.AI_FALLBACK_PROVIDER;

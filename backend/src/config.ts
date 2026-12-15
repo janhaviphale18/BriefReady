@@ -35,7 +35,6 @@ export const providerConfigured: Record<AiProvider, boolean> = {
   groq: groqConfigured,
 };
 
-/** AI is enabled in auto mode when at least one key exists. `gemini` mode is a legacy force switch. */
 export const aiConfigured =
   config.LLM_MODE === "gemini" ||
   (config.LLM_MODE === "auto" && (geminiConfigured || groqConfigured));

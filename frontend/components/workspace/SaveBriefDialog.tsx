@@ -1,21 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Lock, Save } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/store";
 import { compactName } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 
-export function SaveBriefDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+interface SaveBriefDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+export function SaveBriefDialog({ open, onOpenChange }: SaveBriefDialogProps) {
+  if (!open) return null;
+  return <SaveBriefForm onOpenChange={onOpenChange} />;
+}
+
+function SaveBriefForm({ onOpenChange }: Pick<SaveBriefDialogProps, "onOpenChange">) {
   const request = useWorkspaceStore((state) => state.request);
   const currentBriefName = useWorkspaceStore((state) => state.currentBriefName);
   const saveCurrent = useWorkspaceStore((state) => state.saveCurrent);
-  const [name, setName] = useState("");
-
-  useEffect(() => {
-    if (open) setName(currentBriefName || compactName(request));
-  }, [open, currentBriefName, request]);
+  const [name, setName] = useState(() => currentBriefName || compactName(request));
 
   function save() {
     saveCurrent(name);
@@ -24,7 +30,7 @@ export function SaveBriefDialog({ open, onOpenChange }: { open: boolean; onOpenC
 
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={onOpenChange}
       title="Save this brief"
       description="Saved briefs stay in this browser. There is no account and no server copy."

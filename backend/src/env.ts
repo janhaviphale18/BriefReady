@@ -7,6 +7,8 @@ try {
     if (process.env[key] === undefined) process.env[key] = value;
   }
 } catch (error) {
-  const code = (error as NodeJS.ErrnoException).code ?? "UNKNOWN";
-  console.warn(`Could not load backend/.env (${code}); using the process environment only.`);
+  if (!process.env.VERCEL) {
+    const code = (error as NodeJS.ErrnoException).code ?? "UNKNOWN";
+    console.warn(`Could not load backend/.env (${code}); using the process environment only.`);
+  }
 }

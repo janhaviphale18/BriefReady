@@ -23,6 +23,7 @@ describe("API client provider metadata", () => {
           model: "openai/gpt-oss-20b",
           attempts: 2,
           saved: false,
+          sample: false,
           requirements: [],
           vagueTerms: [],
           forks: [],
@@ -73,6 +74,14 @@ describe("API client provider metadata", () => {
           fallbackProvider: "groq",
           model: "gemini-3.5-flash-lite",
           fallbackModel: "openai/gpt-oss-20b",
+          extraction: "ai",
+          capabilities: {
+            analysis: true,
+            reply: true,
+            scopeGraph: false,
+            simulation: false,
+            drift: false,
+          },
           providers: {
             gemini: { configured: true, model: "gemini-3.5-flash-lite", fallbackModel: "gemini-3.5-flash-lite" },
             groq: { configured: true, model: "openai/gpt-oss-20b" },

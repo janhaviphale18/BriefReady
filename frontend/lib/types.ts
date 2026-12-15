@@ -165,6 +165,7 @@ export interface AnalysisResponse {
   model?: string;
   attempts: number;
   saved: boolean;
+  sample: boolean;
   requirements: Requirement[];
   vagueTerms: VagueTerm[];
   forks: ForkCard[];
@@ -191,6 +192,14 @@ export interface HealthResponse {
   fallbackProvider: Engine | null;
   model: string;
   fallbackModel: string | null;
+  extraction: "ai" | "rules";
+  capabilities: {
+    analysis: boolean;
+    reply: boolean;
+    scopeGraph: boolean;
+    simulation: boolean;
+    drift: boolean;
+  };
   providers: {
     gemini: { configured: boolean; model: string; fallbackModel: string };
     groq: { configured: boolean; model: string };

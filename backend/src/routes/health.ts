@@ -25,6 +25,14 @@ healthRouter.get("/", (_request, response) => {
     model: activeModel,
     fallbackModel: activeFallbackModel,
     attemptOrder: aiMode === "rules" ? [] : buildAttemptPlan(),
+    extraction: aiMode === "rules" ? "rules" : "ai",
+    capabilities: {
+      analysis: true,
+      reply: true,
+      scopeGraph: false,
+      simulation: false,
+      drift: false,
+    },
     providers: {
       gemini: {
         configured: providerConfigured.gemini,

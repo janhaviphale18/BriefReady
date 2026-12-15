@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { FolderOpen, RotateCcw, Save } from "lucide-react";
+import { FolderOpen, RotateCcw, Save, TriangleAlert } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/store";
 import { samples } from "@/lib/samples";
 import { SiteHeader } from "@/components/site/SiteHeader";
@@ -28,6 +28,7 @@ export function WorkspaceShell({ initialSample }: { initialSample?: string }) {
   const vagueTerms = useWorkspaceStore((state) => state.vagueTerms);
   const analysisNotice = useWorkspaceStore((state) => state.analysisNotice);
   const analysisSaved = useWorkspaceStore((state) => state.analysisSaved);
+  const requestDirty = useWorkspaceStore((state) => state.requestDirty);
   const analysing = useWorkspaceStore((state) => state.analysing);
   const error = useWorkspaceStore((state) => state.error);
   const notice = useWorkspaceStore((state) => state.notice);
@@ -61,7 +62,6 @@ export function WorkspaceShell({ initialSample }: { initialSample?: string }) {
   }, [hydrated, initialSample, setRequest]);
 
   useEffect(() => {
-    setActiveQuote(null);
     if (previousStep.current !== step) {
       previousStep.current = step;
       if (step > 0) contentRef.current?.focus();
@@ -113,7 +113,10 @@ export function WorkspaceShell({ initialSample }: { initialSample?: string }) {
                     }`}
                     disabled={disabled}
                     aria-current={active ? "step" : undefined}
-                    onClick={() => setStep(index)}
+                    onClick={() => {
+                      setActiveQuote(null);
+                      setStep(index);
+                    }}
                   >
                     <span
                       className={`grid size-5 place-items-center rounded-full text-[10px] font-extrabold ${
@@ -133,10 +136,19 @@ export function WorkspaceShell({ initialSample }: { initialSample?: string }) {
         <div className="print-hide space-y-3">
           <ErrorBanner message={error} onDismiss={clearError} />
           <Notice message={notice} onDismiss={clearNotice} />
+          {requestDirty && step > 0 && (
+            <p
+              role="status"
+              className="flex items-start gap-2 rounded-xl border border-missing/25 bg-missing/5 px-3.5 py-3 text-xs font-semibold leading-relaxed text-missing"
+            >
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              The request changed. Re-run the check before you save or export, so every quote matches the new text.
+            </p>
+          )}
           {step > 0 && step < 4 && (analysisNotice || analysisSaved) && (
             <p className="flex items-start gap-2 rounded-xl border border-unclear/25 bg-unclear/5 px-3.5 py-3 text-xs font-semibold leading-relaxed text-unclear">
               {analysisSaved
-                ? "Saved sample result, rule-based. This is not a fresh AI call."
+                ? "Sample request. Rule-based result, not an AI call on your text."
                 : analysisNotice}
             </p>
           )}
