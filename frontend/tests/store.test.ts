@@ -201,7 +201,6 @@ describe("workspace store", () => {
     baseState(item);
     useWorkspaceStore.getState().setRequest("A different client brief that needs a new website.");
     useWorkspaceStore.getState().setRequest(demoRequest);
-
     const state = useWorkspaceStore.getState();
     expect(state.requestDirty).toBe(false);
     expect(state.requirements).toHaveLength(1);
@@ -217,13 +216,10 @@ describe("workspace store", () => {
     expect(state.requirements).toHaveLength(1);
     expect(state.proposals).toHaveLength(1);
     expect(state.replyRounds).toHaveLength(1);
-  });
-
-  it("updates the request text without a reset before any check", () => {
+  });  it("updates the request text without a reset before any check", () => {
     useWorkspaceStore.setState({ request: "", draftReply: "Saved reply" });
 
     useWorkspaceStore.getState().setRequest("A brand new client request for a shop.");
-
     const state = useWorkspaceStore.getState();
     expect(state.request).toBe("A brand new client request for a shop.");
     expect(state.draftReply).toBe("Saved reply");
@@ -231,7 +227,6 @@ describe("workspace store", () => {
 
   it("adds a manual decision only with an exact quote", () => {
     useWorkspaceStore.setState({ request: demoRequest, requirements: [] });
-
     const missingQuote = useWorkspaceStore.getState().addRequirement({
       decisionKey: "content",
       status: "Confirmed",

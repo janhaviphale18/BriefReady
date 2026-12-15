@@ -1,90 +1,20 @@
-import { z } from "zod";
 import { admissionId, hash64, messageId, nodeId } from "./ids";
+import type {
+  LegacyLedgerEntry,
+  LegacyReplyRound,
+  LegacyRequirement,
+  LegacySavedBrief,
+  LegacyStatus,
+  LegacyWorkspaceFile,
+} from "./legacySchema";
 import type { Admission, NodeStatus, Project, ScopeEdge, ScopeGraph, ScopeNode } from "./model";
 import { locateQuote, unverifiedEvidence } from "./quote";
 import { linkDependencies } from "./templateGraph";
 
-const legacyStatusSchema = z.enum(["Confirmed", "Unclear", "Missing", "Excluded"]);
+export type { LegacyLibraryFile, LegacySavedBrief, LegacyWorkspaceFile } from "./legacySchema";
+export { parseLegacyLibrary, parseLegacyWorkspace } from "./legacySchema";
 
-const legacyRequirementSchema = z.object({
-  id: z.string(),
-  decisionKey: z.string(),
-  title: z.string(),
-  value: z.string(),
-  status: legacyStatusSchema,
-  quote: z.string(),
-  source: z.string(),
-  reason: z.string(),
-});
-
-const legacyLedgerSchema = z.object({
-  id: z.string(),
-  kind: z.enum(["analysis", "reply", "proposal", "verdict", "edit"]),
-  at: z.string(),
-  title: z.string(),
-  detail: z.string(),
-  quote: z.string().optional(),
-  verdict: z.string().optional(),
-});
-
-const legacyReplyRoundSchema = z.object({
-  id: z.string(),
-  text: z.string(),
-  at: z.string(),
-  engine: z.string(),
-  notice: z.string(),
-});
-
-const legacyBriefSnapshotSchema = z.object({
-  request: z.string(),
-  requirements: z.array(legacyRequirementSchema),
-  vagueTerms: z.array(z.object({ id: z.string(), phrase: z.string(), explanation: z.string() })).optional(),
-  forks: z.array(z.unknown()).optional(),
-  questions: z.array(z.unknown()).optional(),
-  replyRounds: z.array(legacyReplyRoundSchema).optional(),
-  proposals: z.array(z.unknown()).optional(),
-  ledger: z.array(legacyLedgerSchema).optional(),
-  briefDraft: z.string().optional(),
-  briefEdited: z.boolean().optional(),
-  analysisEngine: z.enum(["gemini", "groq", "rules"]).nullable().optional(),
-  analysisNotice: z.string().optional(),
-  analysisSaved: z.boolean().optional(),
-  step: z.number().optional(),
-});
-
-export const legacySavedBriefSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  data: legacyBriefSnapshotSchema,
-});
-
-export const legacyLibraryFileSchema = z.object({
-  state: z.object({ briefs: z.array(legacySavedBriefSchema) }),
-  version: z.number(),
-});
-
-export const legacyWorkspaceFileSchema = z.object({
-  state: z.object({
-    request: z.string(),
-    requirements: z.array(legacyRequirementSchema),
-    ledger: z.array(legacyLedgerSchema).optional(),
-    replyRounds: z.array(legacyReplyRoundSchema).optional(),
-    analysisEngine: z.enum(["gemini", "groq", "rules"]).nullable().optional(),
-    currentBriefName: z.string().optional(),
-  }),
-  version: z.number(),
-});
-
-export type LegacySavedBrief = z.infer<typeof legacySavedBriefSchema>;
-export type LegacyLibraryFile = z.infer<typeof legacyLibraryFileSchema>;
-export type LegacyWorkspaceFile = z.infer<typeof legacyWorkspaceFileSchema>;
-type LegacyRequirement = z.infer<typeof legacyRequirementSchema>;
-type LegacyLedgerEntry = z.infer<typeof legacyLedgerSchema>;
-type LegacyReplyRound = z.infer<typeof legacyReplyRoundSchema>;
-
-const statusMap: Record<z.infer<typeof legacyStatusSchema>, NodeStatus> = {
+const statusMap: Record<LegacyStatus, NodeStatus> = {
   Confirmed: "approved",
   Unclear: "open",
   Missing: "open",
@@ -254,22 +184,4 @@ export function convertLegacyWorkspace(file: LegacyWorkspaceFile, actor = "This 
     },
   };
   return { ...convertLegacyBrief(brief, actor), name: brief.name };
-}
-
-export function parseLegacyLibrary(raw: string): LegacyLibraryFile | null {
-  try {
-    const parsed = legacyLibraryFileSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-export function parseLegacyWorkspace(raw: string): LegacyWorkspaceFile | null {
-  try {
-    const parsed = legacyWorkspaceFileSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
 }

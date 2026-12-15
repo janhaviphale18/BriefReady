@@ -7,10 +7,10 @@ import {
   parseLegacyLibrary,
   parseLegacyWorkspace,
 } from "../scope/legacy";
+import { DISPLAY_NAME_KEY, LIBRARY_STORAGE_KEY, WORKSPACE_STORAGE_KEY } from "./keys";
 
-export const WORKSPACE_STORAGE_KEY = "briefready-workspace-v1";
-export const LIBRARY_STORAGE_KEY = "briefready-library-v1";
-export const DISPLAY_NAME_KEY = "briefready-display-name";
+export { DISPLAY_NAME_KEY, LIBRARY_STORAGE_KEY, WORKSPACE_STORAGE_KEY };
+
 const MIGRATION_KEY = "migration:round3";
 
 let ready: Promise<void> | null = null;

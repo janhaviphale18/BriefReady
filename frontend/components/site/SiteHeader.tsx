@@ -7,6 +7,7 @@ import { Logo } from "@/components/brand/Logo";
 
 const links = [
   { href: "/workspace", label: "Workspace" },
+  { href: "/scope", label: "Scope" },
   { href: "/briefs", label: "My briefs" },
 ];
 

@@ -1,0 +1,118 @@
+import { analyzeRequest, readReply } from "../api";
+import { buildProjectFromAnalysis } from "./build";
+import { proposalFromLegacy, replyMessageIdFor } from "./changes";
+import { admissionId } from "./ids";
+import type { NodeStatus, Project } from "./model";
+import { nowIso } from "./project";
+import { locateQuote } from "./quote";
+
+export function legacyStatusFor(status: NodeStatus): "Confirmed" | "Unclear" | "Missing" | "Excluded" {
+  if (status === "approved" || status === "stated") return "Confirmed";
+  if (status === "excluded") return "Excluded";
+  return "Unclear";
+}
+
+export async function analyseIntoProject(
+  text: string,
+  actor: string,
+): Promise<{ project: Project; notice: string }> {
+  const result = await analyzeRequest(text);
+  const project = buildProjectFromAnalysis(text, result, actor);
+  return {
+    project,
+    notice: result.sample
+      ? "Sample request checked. This is a rules result, not an AI call on your text."
+      : `Checked with ${result.engine}. Every quote is marked verified or missing.`,
+  };
+}
+
+export async function readReplyIntoProject(
+  project: Project,
+  reply: string,
+  actor: string,
+): Promise<{ project: Project; count: number; notice: string }> {
+  const request = project.messages.find((message) => message.kind === "request")?.text ?? "";
+  const decisions = project.nodes
+    .filter((node) => node.type === "decision" && node.decisionKey !== null)
+    .map((node) => ({
+      decisionKey: node.decisionKey as string,
+      status: legacyStatusFor(node.status),
+      value: node.detail,
+    }));
+  const result = await readReply(request, reply, decisions);
+  const at = result.readAt || nowIso();
+  const occurrence = project.messages.filter((message) => message.kind === "reply").length;
+  const messageId = replyMessageIdFor(reply, occurrence);
+  const withMessage: Project = {
+    ...project,
+    messages: [
+      ...project.messages,
+      { id: messageId, kind: "reply", text: reply, receivedAt: at, sampleKey: null },
+    ],
+  };
+  const proposals = result.proposals.map((proposal, index) =>
+    proposalFromLegacy(withMessage, proposal, messageId, index),
+  );
+  const next: Project = {
+    ...withMessage,
+    proposals: [...withMessage.proposals, ...proposals],
+    admissions: [
+      ...withMessage.admissions,
+      {
+        id: admissionId("reply", at, messageId),
+        kind: "reply",
+        at,
+        title: "Client reply read",
+        detail: `${proposals.length} change${proposals.length === 1 ? "" : "s"} proposed.`,
+        quote: reply.slice(0, 1200),
+        actor,
+      },
+    ],
+    updatedAt: at,
+  };
+  return {
+    project: next,
+    count: proposals.length,
+    notice:
+      proposals.length === 0
+        ? result.notice || "No usable change was found in that reply."
+        : `${proposals.length} change${proposals.length === 1 ? "" : "s"} waiting for your decision.`,
+  };
+}
+
+export function refreshEvidenceInProject(
+  project: Project,
+  id: string,
+): { project: Project; message: string } | { error: string } {
+  const node = project.nodes.find((item) => item.id === id);
+  if (!node?.evidence) return { error: "That node has no quote to re-check." };
+  const message = project.messages.find((item) => item.id === node.evidence?.messageId);
+  if (!message) return { error: "The source message is missing, so the quote cannot be checked." };
+  const at = nowIso();
+  const located = locateQuote(message.text, node.evidence.quote);
+  const evidence = located
+    ? { ...node.evidence, start: located.start, end: located.end, status: "verified" as const }
+    : { ...node.evidence, status: "unverified" as const };
+  const nodes = project.nodes.map((item) =>
+    item.id === id
+      ? {
+          ...item,
+          evidence,
+          history: [
+            ...item.history,
+            {
+              at,
+              action: "evidence_added" as const,
+              note: located ? "Quote located in the source message." : "Quote not found in the source message.",
+              fromStatus: null,
+              toStatus: null,
+            },
+          ].slice(-60),
+        }
+      : item,
+  );
+  return {
+    project: { ...project, nodes, updatedAt: at },
+    message: located ? "Quote verified against the source." : "Quote could not be found. It stays unverified.",
+  };
+}

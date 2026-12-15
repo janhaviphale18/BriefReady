@@ -1,0 +1,53 @@
+import type { NodeStatus, Project, ScopeNode } from "./model";
+import type { Stage } from "./stages";
+
+export interface ScopeStore {
+  hydrated: boolean;
+  stage: Stage;
+  project: Project | null;
+  draftRequest: string;
+  draftReply: string;
+  displayName: string;
+  analysing: boolean;
+  reading: boolean;
+  saving: boolean;
+  error: string;
+  notice: string;
+  history: Project[];
+  setHydrated: (value: boolean) => void;
+  setStage: (stage: Stage) => void;
+  setDraftRequest: (value: string) => void;
+  setDraftReply: (value: string) => void;
+  setDisplayName: (value: string) => void;
+  analyse: () => Promise<void>;
+  readClientReply: () => Promise<void>;
+  decideProposal: (id: string, decision: "accepted" | "rejected" | "deferred") => void;
+  choosePlan: (decisionId: string, tag: "a" | "b") => void;
+  freeze: (note: string) => void;
+  openProject: (id: string) => Promise<void>;
+  replaceProject: (project: Project) => void;
+  newProject: () => void;
+  approve: (id: string) => void;
+  setStatus: (id: string, status: NodeStatus) => void;
+  editNode: (id: string, patch: Partial<Pick<ScopeNode, "title" | "detail" | "origin">>) => void;
+  refreshEvidence: (id: string) => void;
+  undo: () => void;
+  persistProject: () => Promise<void>;
+  clearError: () => void;
+  clearNotice: () => void;
+}
+
+export const initialState = {
+  hydrated: false,
+  stage: "paste" as Stage,
+  project: null as Project | null,
+  draftRequest: "",
+  draftReply: "",
+  displayName: "This browser",
+  analysing: false,
+  reading: false,
+  saving: false,
+  error: "",
+  notice: "",
+  history: [] as Project[],
+};

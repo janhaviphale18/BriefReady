@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dependsOnCycle, graphHealth, graphIssues } from "@/lib/scope/graph";
+import { dependsOnCycle, graphIssues } from "@/lib/scope/graph";
+import { graphHealth } from "@/lib/scope/graphHealth";
 import { addEdge, addNode, approveNode, removeNode, setNodeStatus } from "@/lib/scope/graphMutations";
 import { edgeId, nodeId } from "@/lib/scope/ids";
 import type { ScopeEdge, ScopeGraph, ScopeNode } from "@/lib/scope/model";

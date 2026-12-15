@@ -15,7 +15,7 @@ export const analyzeRouter = Router();
 analyzeRouter.post("/", async (request, response) => {
   const parsed = analyzeRequestSchema.safeParse(request.body);
   if (!parsed.success) {
-    throw new HttpError(400, "VALIDATION_ERROR", "Paste a request between 20 and 4000 characters.", {
+    throw new HttpError(400, "VALIDATION_ERROR", "Paste a request between 20 and 20000 characters.", {
       keepText: true,
       issues: parsed.error.issues.map((issue) => ({
         path: issue.path.join("."),

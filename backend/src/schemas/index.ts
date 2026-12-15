@@ -47,12 +47,12 @@ export const replyDraftSchema = z.object({
 });
 
 export const analyzeRequestSchema = z.object({
-  request: z.string().trim().min(20, "Add at least 20 characters.").max(4000, "Keep the request under 4000 characters."),
+  request: z.string().trim().min(20, "Add at least 20 characters.").max(20000, "Keep the request under 20000 characters."),
 });
 
 export const replyRequestSchema = z.object({
-  request: z.string().trim().min(20).max(4000),
-  reply: z.string().trim().min(1, "Add the client reply.").max(4000),
+  request: z.string().trim().min(20).max(20000),
+  reply: z.string().trim().min(1, "Add the client reply.").max(8000),
   requirements: z
     .array(
       z.object({
