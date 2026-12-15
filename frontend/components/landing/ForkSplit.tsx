@@ -37,7 +37,7 @@ export function ForkSplit() {
             className="rounded-xl border border-ink/10 bg-paper p-3"
           >
             <p className="text-sm font-bold">A. Enquiry first</p>
-            <p className="mb-2 text-[11px] leading-relaxed text-ink/55">A preferred date, confirmed by hand.</p>
+            <p className="mb-2 text-[11px] leading-relaxed text-ink/70">A preferred date, confirmed by hand.</p>
             <ForkPreview option={enquiry} label="A" />
           </motion.div>
           <motion.div
@@ -47,7 +47,7 @@ export function ForkSplit() {
             className="rounded-xl border border-ink/10 bg-paper p-3"
           >
             <p className="text-sm font-bold">B. Live slots</p>
-            <p className="mb-2 text-[11px] leading-relaxed text-ink/55">A real time, held and confirmed.</p>
+            <p className="mb-2 text-[11px] leading-relaxed text-ink/70">A real time, held and confirmed.</p>
             <ForkPreview option={liveSlots} label="B" />
           </motion.div>
         </div>

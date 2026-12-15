@@ -37,8 +37,8 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export function downloadText(fileName: string, text: string): void {
-  const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+export function downloadText(fileName: string, text: string, mime = "text/markdown;charset=utf-8"): void {
+  const blob = new Blob([text], { type: mime });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

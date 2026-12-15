@@ -71,9 +71,13 @@ export function hasNegation(value: string): boolean {
 }
 
 export function hasHedge(value: string): boolean {
-  return /\b(maybe|might|possibly|perhaps|probably|ideally|soon|asap|later|eventually|sometime|some|a few|roughly|around|about|not sure|unsure|flexible|nice|modern|simple|clean|professional|creative|friendly|better|maybe)\b|\?/i.test(
+  return /\b(maybe|might|possibly|perhaps|probably|ideally|soon|asap|later|eventually|sometime|some|a few|roughly|around|not sure|unsure|flexible|nice|modern|simple|clean|professional|creative|friendly|better)\b|\?/i.test(
     value,
   );
+}
+
+export function hasSoftHedge(value: string): boolean {
+  return hasHedge(value.replace(/\babout\b/gi, " "));
 }
 
 export function normalizeValue(value: string, fallback: string): string {

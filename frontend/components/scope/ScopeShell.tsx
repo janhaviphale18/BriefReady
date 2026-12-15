@@ -15,6 +15,7 @@ import { ReplyStage } from "@/components/scope/ReplyStage";
 import { BaselineStage } from "@/components/scope/BaselineStage";
 import { ProjectPicker } from "@/components/scope/ProjectPicker";
 import { evidenceCounts } from "@/lib/scope/build";
+import { stageInfo } from "@/lib/scope/stages";
 import { useScopeStore } from "@/lib/scope/store";
 
 const engineLabels: Record<string, string> = {
@@ -30,9 +31,10 @@ export function ScopeShell() {
   const stage = useScopeStore((state) => state.stage);
   const project = useScopeStore((state) => state.project);
   const saving = useScopeStore((state) => state.saving);
+  const draftRequest = useScopeStore((state) => state.draftRequest);
+  const draftReply = useScopeStore((state) => state.draftReply);
   const error = useScopeStore((state) => state.error);
   const notice = useScopeStore((state) => state.notice);
-  const history = useScopeStore((state) => state.history);
   const clearError = useScopeStore((state) => state.clearError);
   const clearNotice = useScopeStore((state) => state.clearNotice);
   const undo = useScopeStore((state) => state.undo);
@@ -53,7 +55,7 @@ export function ScopeShell() {
       <div className="min-h-screen">
         <SiteHeader />
         <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6" aria-busy="true">
-          <p className="mb-4 text-sm font-semibold text-ink/55">Loading this browser&apos;s scope project…</p>
+          <p className="mb-4 text-sm font-semibold text-ink/70">Loading this browser&apos;s scope project…</p>
           <SkeletonLines count={4} />
         </main>
       </div>
@@ -61,6 +63,12 @@ export function ScopeShell() {
   }
 
   const evidence = project ? evidenceCounts(project) : { verified: 0, unverified: 0 };
+  const decisions = project ? project.nodes.filter((node) => node.type === "decision") : [];
+  const approved = decisions.filter((node) => node.status === "approved").length;
+  const open = decisions.filter((node) => node.status === "open" || node.status === "proposed" || node.status === "conflicted").length;
+  const excluded = decisions.filter((node) => node.status === "excluded").length;
+  const draftKept =
+    (stage === "paste" && draftRequest.trim().length > 0) || (stage !== "paste" && draftReply.trim().length > 0);
   const engineLabel = project
     ? project.sampleKey
       ? engineLabels.sample
@@ -74,7 +82,7 @@ export function ScopeShell() {
           <FolderOpen className="size-4" aria-hidden="true" />
           <span className="hidden sm:inline">Projects</span>
         </Button>
-        <Button variant="ghost" onClick={undo} disabled={history.length === 0} className="px-2 sm:px-3">
+        <Button variant="ghost" onClick={undo} className="px-2 sm:px-3">
           <Undo2 className="size-4" aria-hidden="true" />
           <span className="hidden sm:inline">Undo</span>
         </Button>
@@ -94,12 +102,16 @@ export function ScopeShell() {
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {project && <span className="chip">{engineLabel}</span>}
               {project && <span className="chip">{project.nodes.length} nodes</span>}
+              {project && <span className="chip">{approved} approved</span>}
+              {project && <span className="chip">{open} open</span>}
+              {project && <span className="chip">{excluded} excluded</span>}
               {evidence.verified > 0 && (
                 <span className="chip border-confirmed/25 text-confirmed">{evidence.verified} quotes verified</span>
               )}
               {evidence.unverified > 0 && (
                 <span className="chip border-missing/25 text-missing">{evidence.unverified} quotes unverified</span>
               )}
+              {draftKept && <span className="chip">Draft kept in this browser</span>}
               {saving && <span className="chip">Saving…</span>}
             </div>
           </div>
@@ -113,7 +125,7 @@ export function ScopeShell() {
           <ErrorBanner message={error} onDismiss={clearError} />
           <Notice message={notice} onDismiss={clearNotice} />
           {project && stage !== "paste" && (
-            <p className="flex items-start gap-2 rounded-xl border border-ink/10 bg-white px-3.5 py-2.5 text-[11px] leading-relaxed text-ink/60">
+            <p className="flex items-start gap-2 rounded-xl border border-ink/10 bg-white px-3.5 py-2.5 text-[11px] leading-relaxed text-ink/70">
               <Info className="mt-0.5 size-4 shrink-0 text-cobalt" aria-hidden="true" />
               Website scope only. Internal business systems such as accounting, stock or staff rota software are not
               modelled. An approved item needs a verified quote or an explicit approval by you.
@@ -128,6 +140,7 @@ export function ScopeShell() {
         </div>
 
         <div className="mt-4">
+          <h2 className="sr-only">{stageInfo.find((item) => item.id === stage)?.label ?? "Scope"} stage</h2>
           {stage === "paste" && <PasteStage />}
           {stage === "label" && <LabelStage />}
           {stage === "graph" && <GraphStage />}
@@ -162,7 +175,7 @@ export function ScopeShell() {
           </>
         }
       >
-        <p className="text-sm leading-relaxed text-ink/65">
+        <p className="text-sm leading-relaxed text-ink/70">
           Starting new clears the open graph from this screen. Nothing is deleted, and every frozen baseline keeps its
           audit trail.
         </p>

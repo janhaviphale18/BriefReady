@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { GitBranch } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Crosshair, GitBranch, List, Search } from "lucide-react";
 import { GraphCanvas } from "@/components/scope/GraphCanvas";
 import { HealthPanel } from "@/components/scope/HealthPanel";
 import { NodeInspector } from "@/components/scope/NodeInspector";
@@ -14,18 +14,50 @@ const edgeLegend: Array<[string, string]> = [
   ["blocks", "Open question blocks a decision"],
 ];
 
+type Filter = "all" | "open" | "approved" | "excluded" | "template";
+
+const filters: Array<{ id: Filter; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "open", label: "Open" },
+  { id: "approved", label: "Approved" },
+  { id: "excluded", label: "Excluded" },
+  { id: "template", label: "Template" },
+];
+
+function matchesFilter(node: { status: string; origin: string }, filter: Filter): boolean {
+  if (filter === "all") return true;
+  if (filter === "open") return node.status === "open" || node.status === "proposed" || node.status === "conflicted" || node.status === "deferred";
+  if (filter === "approved") return node.status === "approved";
+  if (filter === "excluded") return node.status === "excluded";
+  return node.origin === "template";
+}
+
 export function GraphStage() {
   const project = useScopeStore((state) => state.project);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+
+  const visible = useMemo(() => {
+    if (!project) return [];
+    const needle = query.trim().toLowerCase();
+    return project.nodes
+      .filter((node) => matchesFilter(node, filter))
+      .filter((node) => !needle || `${node.title} ${node.detail} ${node.type}`.toLowerCase().includes(needle))
+      .sort((left, right) => left.title.localeCompare(right.title));
+  }, [project, query, filter]);
 
   if (!project) return null;
   const active =
     project.nodes.find((node) => node.id === selectedId) ??
     project.nodes.find((node) => node.type === "decision") ??
     project.nodes[0];
+  const filtering = query.trim().length > 0 || filter !== "all";
+  const visibleIds = filtering ? new Set(visible.map((node) => node.id)) : null;
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[240px_minmax(0,1fr)_300px]">
+    <div className="grid gap-4 xl:grid-cols-[250px_minmax(0,1fr)_310px]">
       <div className="space-y-4 xl:sticky xl:top-20 xl:self-start">
         <HealthPanel project={project} />
         <section className="panel">
@@ -35,7 +67,7 @@ export function GraphStage() {
           </p>
           <ul className="mt-2 space-y-1.5">
             {edgeLegend.map(([type, text]) => (
-              <li key={type} className="text-[11px] leading-relaxed text-ink/60">
+              <li key={type} className="text-[11px] leading-relaxed text-ink/70">
                 <span className="font-mono font-semibold text-ink/80">{type.replaceAll("_", " ")}</span> — {text}
               </li>
             ))}
@@ -43,7 +75,7 @@ export function GraphStage() {
         </section>
       </div>
 
-      <div className="min-w-0 space-y-2">
+      <div className="min-w-0 space-y-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="chip">{project.nodes.length} nodes</span>
           <span className="chip">{project.edges.length} relations</span>
@@ -52,8 +84,85 @@ export function GraphStage() {
           </span>
           {project.sampleKey && <span className="chip border-unclear/25 text-unclear">Sample request</span>}
         </div>
-        <GraphCanvas project={project} selectedId={active?.id ?? null} onSelect={setSelectedId} />
-        <p className="text-[11px] leading-relaxed text-ink/45">
+
+        <div className="panel space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex min-w-44 flex-1 items-center gap-1.5">
+              <Search className="size-4 shrink-0 text-ink/60" aria-hidden="true" />
+              <span className="sr-only">Find a node</span>
+              <input
+                className="field-sm"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Find a node by name"
+                aria-label="Find a node"
+                maxLength={80}
+              />
+            </label>
+            <div className="flex flex-wrap gap-1">
+              {filters.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setFilter(item.id)}
+                  aria-pressed={filter === item.id}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                    filter === item.id
+                      ? "border-ink bg-ink text-white"
+                      : "border-ink/15 bg-white text-ink/70 hover:border-ink/35 hover:text-ink"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <span className="chip">{visible.length} shown</span>
+          </div>
+          <div className="max-h-40 overflow-auto rounded-lg border border-ink/10 bg-fog">
+            <ul className="divide-y divide-ink/10">
+              {visible.slice(0, 80).map((node) => (
+                <li key={node.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(node.id)}
+                    className="min-w-0 flex-1 truncate text-left text-[11px] font-semibold hover:text-cobalt"
+                  >
+                    <span className="mr-1.5 font-mono text-[10px] uppercase text-ink/50">{node.type}</span>
+                    {node.title}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedId(node.id);
+                      setFocusId(node.id);
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-ink/15 bg-white px-2 py-0.5 text-[10px] font-bold text-ink/70 hover:border-cobalt/40 hover:text-cobalt"
+                    aria-label={`Focus ${node.title}`}
+                  >
+                    <Crosshair className="size-3" aria-hidden="true" />
+                    Focus
+                  </button>
+                </li>
+              ))}
+              {visible.length === 0 && (
+                <li className="px-2.5 py-2 text-[11px] text-ink/70">No node matches this search and filter.</li>
+              )}
+            </ul>
+          </div>
+          <p className="flex items-center gap-1.5 text-[11px] leading-relaxed text-ink/70">
+            <List className="size-3.5 text-cobalt" aria-hidden="true" />
+            Click a node to inspect it, or Focus to centre the canvas on it. Use the canvas controls to fit or zoom.
+          </p>
+        </div>
+
+        <GraphCanvas
+          project={project}
+          selectedId={active?.id ?? null}
+          focusId={focusId}
+          visibleIds={visibleIds}
+          onSelect={setSelectedId}
+        />
+        <p className="text-[11px] leading-relaxed text-ink/70">
           Template items are generated from the BriefReady decision library. They are not client wording. Only an
           approved item with verified evidence counts as agreed scope.
         </p>

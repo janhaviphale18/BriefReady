@@ -2,6 +2,19 @@ import { blockTypes, decisionKeys, statuses } from "../types.js";
 
 const stringField = { type: "string" };
 
+const factSchema = {
+  type: "object",
+  properties: {
+    key: stringField,
+    decisionKey: stringField,
+    status: { type: "string", enum: [...statuses] },
+    value: stringField,
+    quote: stringField,
+    reason: stringField,
+  },
+  required: ["key", "status", "value", "quote", "reason"],
+};
+
 export const analysisJsonSchema = {
   type: "object",
   properties: {
@@ -69,6 +82,7 @@ export const analysisJsonSchema = {
         required: ["decisionKey", "question", "options"],
       },
     },
+    facts: { type: "array", items: factSchema },
   },
   required: ["requirements", "vagueTerms", "forks"],
 };
@@ -90,6 +104,7 @@ export const replyJsonSchema = {
         required: ["decisionKey", "status", "value", "quote", "reason"],
       },
     },
+    facts: { type: "array", items: factSchema },
     notice: stringField,
   },
   required: ["proposals"],

@@ -17,7 +17,7 @@ import { EvidenceTable, HistoryList, ProjectTransfer } from "@/components/scope/
 import type { Project } from "@/lib/scope/model";
 import { latestBaseline, receiptMarkdown } from "@/lib/scope/baseline";
 import { exportFileName } from "@/lib/scope/exportImport";
-import { stageReady } from "@/lib/scope/stages";
+import { baselineReady } from "@/lib/scope/stages";
 import { useScopeStore } from "@/lib/scope/store";
 import { copyText, downloadText, formatDateTime } from "@/lib/format";
 
@@ -41,7 +41,7 @@ export function BaselineStage() {
   if (!project) return null;
 
   const baseline = latestBaseline(project);
-  const ready = stageReady(project, "baseline");
+  const ready = baselineReady(project);
   const approved = project.nodes.filter((node) => node.status === "approved");
   const markdown = receiptMarkdown(project, baseline);
 
@@ -72,12 +72,12 @@ export function BaselineStage() {
               <Lock className="size-4 text-cobalt" aria-hidden="true" />
               New baseline
             </h3>
-            <p className="mt-1 text-xs leading-relaxed text-ink/60">
+            <p className="mt-1 text-xs leading-relaxed text-ink/70">
               {approved.length} approved item{approved.length === 1 ? "" : "s"} will be snapshotted with the current
               graph. A baseline is never edited: later work creates a new version.
             </p>
           </div>
-          <label className="block text-xs font-bold text-ink/60">
+          <label className="block text-xs font-bold text-ink/70">
             Why this version
             <input
               className="field-sm mt-1"
@@ -96,7 +96,7 @@ export function BaselineStage() {
             <ClipboardCheck className="size-4" aria-hidden="true" />
             Freeze v{project.baselines.length + 1}
           </Button>
-          <p className="text-[11px] leading-relaxed text-ink/45">
+          <p className="text-[11px] leading-relaxed text-ink/70">
             Your display name and the time are written into the approval record.
           </p>
         </section>
@@ -104,21 +104,21 @@ export function BaselineStage() {
         <section className="panel space-y-2">
           <h3 className="text-sm font-bold">Baseline history</h3>
           {project.baselines.length === 0 ? (
-            <p className="text-xs leading-relaxed text-ink/55">No version frozen yet.</p>
+            <p className="text-xs leading-relaxed text-ink/70">No version frozen yet.</p>
           ) : (
             <ol className="space-y-1.5">
               {project.baselines.slice().reverse().map((item) => (
                 <li key={item.id} className="rounded-lg border border-ink/10 bg-fog px-2.5 py-2 text-[11px] leading-relaxed">
                   <p className="flex items-center justify-between gap-2 font-bold">
                     <span>v{item.version}</span>
-                    <span className="text-ink/45">{formatDateTime(item.createdAt)}</span>
+                    <span className="text-ink/70">{formatDateTime(item.createdAt)}</span>
                   </p>
-                  <p className="text-ink/60">
+                  <p className="text-ink/70">
                     {item.graph.nodes.length} nodes, {item.graph.edges.length} relations
                   </p>
-                  <p className="text-ink/60">By {item.approval.approvedBy}</p>
-                  {item.approval.note && <p className="mt-0.5 italic text-ink/55">“{item.approval.note}”</p>}
-                  <p className="mt-0.5 text-ink/55">{item.changelog.slice(0, 3).join(" · ")}</p>
+                  <p className="text-ink/70">By {item.approval.approvedBy}</p>
+                  {item.approval.note && <p className="mt-0.5 italic text-ink/70">“{item.approval.note}”</p>}
+                  <p className="mt-0.5 text-ink/70">{item.changelog.slice(0, 3).join(" · ")}</p>
                 </li>
               ))}
             </ol>
@@ -158,7 +158,7 @@ export function BaselineStage() {
                 aria-selected={active}
                 onClick={() => setTab(item.id)}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
-                  active ? "border-ink bg-ink text-white" : "border-ink/15 bg-white text-ink/65 hover:border-ink/35 hover:text-ink"
+                  active ? "border-ink bg-ink text-white" : "border-ink/15 bg-white text-ink/70 hover:border-ink/35 hover:text-ink"
                 }`}
               >
                 <Icon className="size-3.5" aria-hidden="true" />
@@ -179,7 +179,7 @@ export function BaselineStage() {
             <div className="flex flex-wrap items-center justify-between gap-2 print-hide">
               <div>
                 <h3 className="text-sm font-bold">Scope receipt</h3>
-                <p className="text-xs text-ink/55">Markdown, with every label and open decision.</p>
+                <p className="text-xs text-ink/70">Markdown, with every label and open decision.</p>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <Button variant="secondary" onClick={() => void onCopy()}>
@@ -201,7 +201,7 @@ export function BaselineStage() {
         {tab === "evidence" && (
           <section className="panel space-y-2" role="tabpanel" aria-label="Evidence">
             <h3 className="text-sm font-bold">Evidence ledger</h3>
-            <p className="text-xs leading-relaxed text-ink/55">
+            <p className="text-xs leading-relaxed text-ink/70">
               A quote is verified only when it still matches the source message character for character. Migrated
               quotes stay unverified until you re-check them.
             </p>
@@ -212,7 +212,7 @@ export function BaselineStage() {
         {tab === "history" && (
           <section className="panel space-y-2" role="tabpanel" aria-label="History">
             <h3 className="text-sm font-bold">Audit history</h3>
-            <p className="text-xs leading-relaxed text-ink/55">
+            <p className="text-xs leading-relaxed text-ink/70">
               Every analysis, reply, verdict, edit, simulation and baseline is recorded with an actor and a time.
             </p>
             <HistoryList project={project} />

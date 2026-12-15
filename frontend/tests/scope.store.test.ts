@@ -27,15 +27,15 @@ describe("scope store", () => {
   });
 
   it("records an approval with the local name and can undo it", () => {
-    const bookingId = nodeId("decision", "booking");
-    useScopeStore.getState().approve(bookingId);
-    const approved = useScopeStore.getState().project?.nodes.find((node) => node.id === bookingId);
+    const contentId = nodeId("decision", "content");
+    useScopeStore.getState().approve(contentId);
+    const approved = useScopeStore.getState().project?.nodes.find((node) => node.id === contentId);
     expect(approved?.status).toBe("approved");
     expect(approved?.history.at(-1)?.note).toContain("Asha");
     expect(useScopeStore.getState().history).toHaveLength(1);
     useScopeStore.getState().undo();
-    const restored = useScopeStore.getState().project?.nodes.find((node) => node.id === bookingId);
-    expect(restored?.status).toBe("open");
+    const restored = useScopeStore.getState().project?.nodes.find((node) => node.id === contentId);
+    expect(restored?.status).toBe("stated");
   });
 
   it("blocks a stage that the project cannot support", () => {

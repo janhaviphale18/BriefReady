@@ -29,11 +29,11 @@ export function NodeInspector({ node }: { node: ScopeNode }) {
         <EvidenceBadge status={node.evidence?.status ?? "none"} />
       </div>
 
-      <label className="block text-xs font-bold uppercase tracking-[0.1em] text-ink/50">
+      <label className="block text-xs font-bold uppercase tracking-[0.1em] text-ink/70">
         Title
         <input className="field-sm mt-1 normal-case tracking-normal" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} />
       </label>
-      <label className="block text-xs font-bold uppercase tracking-[0.1em] text-ink/50">
+      <label className="block text-xs font-bold uppercase tracking-[0.1em] text-ink/70">
         Detail
         <textarea className="field-sm mt-1 min-h-20 normal-case tracking-normal" value={detail} onChange={(event) => setDetail(event.target.value)} maxLength={800} />
       </label>
@@ -44,12 +44,12 @@ export function NodeInspector({ node }: { node: ScopeNode }) {
 
       {node.evidence && (
         <div className="rounded-xl border border-ink/10 bg-fog p-3">
-          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-ink/50">
+          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-ink/70">
             <Quote className="size-3.5" aria-hidden="true" />
             Source quote
           </p>
           <blockquote className="mt-1.5 text-sm italic leading-relaxed">“{node.evidence.quote}”</blockquote>
-          <p className="mt-1 text-[11px] text-ink/50">
+          <p className="mt-1 text-[11px] text-ink/70">
             Characters {node.evidence.start}–{node.evidence.end} of the source message
           </p>
           <Button variant="ghost" onClick={() => refreshEvidence(node.id)} className="mt-2 px-0 text-xs">
@@ -87,17 +87,17 @@ export function NodeInspector({ node }: { node: ScopeNode }) {
       </div>
 
       <div>
-        <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/50">History</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/70">History</p>
         <ol className="mt-1.5 space-y-1">
           {node.history.slice(-6).reverse().map((entry, index) => (
-            <li key={`${entry.at}-${index}`} className="text-[11px] leading-relaxed text-ink/60">
+            <li key={`${entry.at}-${index}`} className="text-[11px] leading-relaxed text-ink/70">
               <span className="font-semibold text-ink/80">{entry.action.replaceAll("_", " ")}</span>
               {" · "}
               {when(entry.at)}
               {entry.note ? ` · ${entry.note}` : ""}
             </li>
           ))}
-          {node.history.length === 0 && <li className="text-[11px] text-ink/45">No history yet.</li>}
+          {node.history.length === 0 && <li className="text-[11px] text-ink/70">No history yet.</li>}
         </ol>
       </div>
     </section>

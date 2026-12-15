@@ -29,9 +29,9 @@ healthRouter.get("/", (_request, response) => {
     capabilities: {
       analysis: true,
       reply: true,
-      scopeGraph: false,
-      simulation: false,
-      drift: false,
+      scopeGraph: true,
+      simulation: true,
+      drift: true,
     },
     providers: {
       gemini: {

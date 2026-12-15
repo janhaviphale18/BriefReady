@@ -35,11 +35,16 @@ export function stageReady(project: Project | null, stage: Stage): { ok: boolean
   if (stage === "simulate" && !hasOpenDecision(project)) {
     return { ok: false, reason: "There is no open decision to compare." };
   }
-  if (stage === "baseline" && !project.nodes.some((node) => node.status === "approved")) {
-    return { ok: false, reason: "Approve at least one decision before freezing a baseline." };
-  }
   if (stage === "drift" && project.baselines.length === 0) {
     return { ok: false, reason: "Freeze a baseline before watching for drift." };
+  }
+  return { ok: true, reason: "" };
+}
+
+export function baselineReady(project: Project | null): { ok: boolean; reason: string } {
+  if (!project) return { ok: false, reason: "Paste and check a request first." };
+  if (!project.nodes.some((node) => node.status === "approved")) {
+    return { ok: false, reason: "Approve at least one decision before freezing a baseline." };
   }
   return { ok: true, reason: "" };
 }

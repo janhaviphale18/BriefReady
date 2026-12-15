@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import "@xyflow/react/dist/style.css";
+import { useEffect, useMemo, useRef } from "react";
 import dagre from "@dagrejs/dagre";
 import {
   Background,
@@ -10,6 +11,8 @@ import {
   MiniMap,
   Position,
   ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
   type Edge,
   type Node,
   type NodeProps,
@@ -19,8 +22,8 @@ import type { Project, ScopeNode } from "@/lib/scope/model";
 
 type ScopeFlowNode = Node<{ scope: ScopeNode }, "scope">;
 
-const nodeWidth = 236;
-const nodeHeight = 102;
+const nodeWidth = 240;
+const nodeHeight = 108;
 
 const tones: Record<ScopeNode["status"], string> = {
   stated: "border-confirmed/50 bg-confirmed/5",
@@ -36,17 +39,17 @@ function ScopeFlowNode({ data, selected }: NodeProps<ScopeFlowNode>) {
   const node = data.scope;
   return (
     <div
-      className={`w-[236px] rounded-xl border-2 px-3 py-2.5 text-left shadow-sm transition ${
+      className={`w-[240px] rounded-xl border-2 px-3 py-2.5 text-left shadow-sm transition ${
         tones[node.status]
       } ${selected ? "ring-2 ring-cobalt ring-offset-1" : ""}`}
     >
       <Handle type="target" position={Position.Left} className="!size-2 !border-0 !bg-ink/30" />
-      <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-ink/45">
+      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/70">
         {typeLabels[node.type]}
         {node.origin === "template" ? " · template" : node.origin === "inferred" ? " · inferred" : ""}
       </p>
-      <p className="mt-0.5 truncate text-[13px] font-bold leading-tight">{node.title}</p>
-      <p className="mt-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-ink/50">
+      <p className="mt-0.5 line-clamp-2 text-[14px] font-bold leading-tight">{node.title}</p>
+      <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink/70">
         <span className={`size-1.5 rounded-full ${node.status === "approved" ? "bg-confirmed" : node.status === "open" ? "bg-unclear" : "bg-ink/30"}`} />
         {node.status}
       </p>
@@ -57,28 +60,37 @@ function ScopeFlowNode({ data, selected }: NodeProps<ScopeFlowNode>) {
 
 const nodeTypes = { scope: ScopeFlowNode };
 
-export function GraphCanvas({
+function Canvas({
   project,
   selectedId,
+  focusId,
+  visibleIds,
   onSelect,
 }: {
   project: Project;
   selectedId: string | null;
+  focusId: string | null;
+  visibleIds: Set<string> | null;
   onSelect: (id: string) => void;
 }) {
+  const { fitView } = useReactFlow();
+  const lastFocus = useRef<string | null>(null);
+
   const { nodes, edges } = useMemo(() => {
+    const visible = project.nodes.filter((node) => !visibleIds || visibleIds.has(node.id));
+    const visibleSet = new Set(visible.map((node) => node.id));
     const graph = new dagre.graphlib.Graph();
-    graph.setGraph({ rankdir: "LR", nodesep: 26, ranksep: 90 });
+    graph.setGraph({ rankdir: "LR", nodesep: 30, ranksep: 96 });
     graph.setDefaultEdgeLabel(() => ({}));
-    for (const node of project.nodes) {
+    for (const node of visible) {
       graph.setNode(node.id, { width: nodeWidth, height: nodeHeight });
     }
     for (const edge of project.edges) {
-      if (graph.hasNode(edge.from) && graph.hasNode(edge.to)) graph.setEdge(edge.from, edge.to);
+      if (visibleSet.has(edge.from) && visibleSet.has(edge.to)) graph.setEdge(edge.from, edge.to);
     }
     dagre.layout(graph);
 
-    const flowNodes: ScopeFlowNode[] = project.nodes.map((node) => {
+    const flowNodes: ScopeFlowNode[] = visible.map((node) => {
       const position = graph.node(node.id) as { x: number; y: number } | undefined;
       return {
         id: node.id,
@@ -89,34 +101,46 @@ export function GraphCanvas({
       };
     });
 
-    const flowEdges: Edge[] = project.edges.map((edge) => ({
-      id: edge.id,
-      source: edge.from,
-      target: edge.to,
-      label: edge.type.replaceAll("_", " "),
-      animated: edge.type === "blocks",
-      style: {
-        stroke: edge.type === "depends_on" ? "#8a5200" : edge.type === "produces" ? "#2b45d4" : "#94a0b8",
-        strokeWidth: edge.type === "depends_on" ? 2 : 1.4,
-        strokeDasharray: edge.type === "requires_test" ? "5 4" : undefined,
-      },
-      labelStyle: { fontSize: 9, fill: "#5b6780", fontWeight: 600 },
-    }));
+    const flowEdges: Edge[] = project.edges
+      .filter((edge) => visibleSet.has(edge.from) && visibleSet.has(edge.to))
+      .map((edge) => ({
+        id: edge.id,
+        source: edge.from,
+        target: edge.to,
+        label: edge.type.replaceAll("_", " "),
+        animated: edge.type === "blocks",
+        style: {
+          stroke: edge.type === "depends_on" ? "#8a5200" : edge.type === "produces" ? "#2b45d4" : "#94a0b8",
+          strokeWidth: edge.type === "depends_on" ? 2 : 1.4,
+          strokeDasharray: edge.type === "requires_test" ? "5 4" : undefined,
+        },
+        labelStyle: { fontSize: 11, fill: "#44506a", fontWeight: 600 },
+      }));
 
     return { nodes: flowNodes, edges: flowEdges };
-  }, [project, selectedId]);
+  }, [project, selectedId, visibleIds]);
+
+  useEffect(() => {
+    void fitView({ padding: 0.16, duration: 250 });
+  }, [fitView, visibleIds]);
+
+  useEffect(() => {
+    if (!focusId || lastFocus.current === focusId) return;
+    lastFocus.current = focusId;
+    void fitView({ nodes: [{ id: focusId }], padding: 2.4, duration: 300 });
+  }, [fitView, focusId]);
 
   return (
-    <div className="h-[560px] overflow-hidden rounded-2xl border border-ink/10 bg-white">
+    <div className="h-[600px] overflow-hidden rounded-2xl border border-ink/10 bg-white">
       <ReactFlow
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
         onNodeClick={(_, node) => onSelect(node.id)}
         fitView
-        fitViewOptions={{ padding: 0.15 }}
-        minZoom={0.2}
-        maxZoom={1.6}
+        fitViewOptions={{ padding: 0.16 }}
+        minZoom={0.15}
+        maxZoom={1.8}
         nodesDraggable={false}
         nodesConnectable={false}
         proOptions={{ hideAttribution: true }}
@@ -138,5 +162,25 @@ export function GraphCanvas({
         />
       </ReactFlow>
     </div>
+  );
+}
+
+export function GraphCanvas(props: {
+  project: Project;
+  selectedId: string | null;
+  focusId?: string | null;
+  visibleIds?: Set<string> | null;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <ReactFlowProvider>
+      <Canvas
+        project={props.project}
+        selectedId={props.selectedId}
+        focusId={props.focusId ?? null}
+        visibleIds={props.visibleIds ?? null}
+        onSelect={props.onSelect}
+      />
+    </ReactFlowProvider>
   );
 }

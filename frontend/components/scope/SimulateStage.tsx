@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowRight, Check, GitFork, Scale } from "lucide-react";
+import { ArrowRight, Check, CircleSlash, GitFork, Scale } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { buildScenario, impactSummary } from "@/lib/scope/simulate";
+import { buildScenario, impactSummary, simulatableDecisions } from "@/lib/scope/simulate";
 import { decisionTemplateByKey } from "@/lib/scope/templates";
 import type { Plan } from "@/lib/scope/model";
 import { nowIso } from "@/lib/scope/project";
@@ -15,7 +15,7 @@ function PlanCard({ tag, plan, chosen, decisionId }: { tag: "A" | "B"; plan: Pla
     <article className={`panel flex flex-col gap-3 border-t-4 ${tag === "A" ? "border-t-cobalt" : "border-t-confirmed"}`}>
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink/45">Plan {tag}</p>
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink/70">Plan {tag}</p>
           <h3 className="mt-1 text-xl font-extrabold tracking-[-0.03em]">{plan.value}</h3>
         </div>
         {chosen && (
@@ -26,7 +26,7 @@ function PlanCard({ tag, plan, chosen, decisionId }: { tag: "A" | "B"; plan: Pla
         )}
       </div>
       <div>
-        <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/45">Deliverables</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/70">Deliverables</p>
         <ul className="mt-1 space-y-0.5 text-sm">
           {plan.deliverables.map((item) => (
             <li key={item}>• {item}</li>
@@ -34,11 +34,11 @@ function PlanCard({ tag, plan, chosen, decisionId }: { tag: "A" | "B"; plan: Pla
         </ul>
       </div>
       <div>
-        <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/45">Dependencies</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/70">Dependencies</p>
         <p className="mt-1 text-sm text-ink/70">{plan.dependencies.length > 0 ? plan.dependencies.join(", ") : "None."}</p>
       </div>
       <div>
-        <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/45">Acceptance</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/70">Acceptance</p>
         <ul className="mt-1 space-y-0.5 text-sm">
           {plan.acceptance.map((item) => (
             <li key={item}>• {item}</li>
@@ -67,15 +67,11 @@ export function SimulateStage() {
   const project = useScopeStore((state) => state.project);
   const setStage = useScopeStore((state) => state.setStage);
   const candidates = useMemo(
-    () =>
-      (project?.nodes ?? []).filter(
-        (node) =>
-          node.type === "decision" &&
-          node.decisionKey !== null &&
-          decisionTemplateByKey.has(node.decisionKey) &&
-          node.status !== "approved" &&
-          node.status !== "excluded",
-      ),
+    () => (project ? simulatableDecisions(project).filter((node) => node.decisionKey !== null) : []),
+    [project],
+  );
+  const excluded = useMemo(
+    () => (project ? project.nodes.filter((node) => node.type === "decision" && node.status === "excluded").length : 0),
     [project],
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -109,9 +105,12 @@ export function SimulateStage() {
               One decision, two parallel builds
             </p>
             <h3 className="mt-1 text-2xl font-extrabold tracking-[-0.03em]">{decision.title}</h3>
-            <p className="mt-1 text-sm text-ink/65">{decisionTemplateByKey.get(decision.decisionKey ?? "")?.question}</p>
+            <p className="mt-1 text-sm text-ink/70">
+              {decisionTemplateByKey.get(decision.decisionKey ?? "")?.question ??
+                `What should ${decision.title.toLowerCase()} be?`}
+            </p>
           </div>
-          <label className="text-xs font-bold text-ink/55">
+          <label className="text-xs font-bold text-ink/70">
             Open decision
             <select
               className="field-sm mt-1"
@@ -126,7 +125,14 @@ export function SimulateStage() {
             </select>
           </label>
         </div>
-        <p className="mt-3 flex items-start gap-2 rounded-lg border border-ink/10 bg-fog px-3 py-2 text-xs leading-relaxed text-ink/60">
+        {excluded > 0 && (
+          <p className="mt-3 flex items-center gap-1.5 text-[11px] font-semibold text-ink/70">
+            <CircleSlash className="size-3.5 text-missing" aria-hidden="true" />
+            {excluded} excluded item{excluded === 1 ? "" : "s"} removed from this selector. Only genuinely unresolved
+            decisions can be compared.
+          </p>
+        )}
+        <p className="mt-3 flex items-start gap-2 rounded-lg border border-ink/10 bg-fog px-3 py-2 text-xs leading-relaxed text-ink/70">
           <GitFork className="mt-0.5 size-4 shrink-0 text-cobalt" aria-hidden="true" />
           These plans are generated from the BriefReady decision library. No hours, prices or dates are invented.
           Impact is shown as deliverables, dependencies, questions and acceptance tests: {impactSummary(scenario)}.
@@ -142,15 +148,15 @@ export function SimulateStage() {
         <h3 className="text-sm font-bold">The fork in words</h3>
         <div className="mt-2 grid gap-2 sm:grid-cols-3">
           <div className="rounded-lg border border-ink/10 bg-fog p-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-ink/45">Only plan A</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-ink/70">Only plan A</p>
             <p className="mt-1 text-xs text-ink/70">{diff.onlyA.length > 0 ? diff.onlyA.join(", ") : "Nothing unique."}</p>
           </div>
           <div className="rounded-lg border border-ink/10 bg-fog p-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-ink/45">Only plan B</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-ink/70">Only plan B</p>
             <p className="mt-1 text-xs text-ink/70">{diff.onlyB.length > 0 ? diff.onlyB.join(", ") : "Nothing unique."}</p>
           </div>
           <div className="rounded-lg border border-ink/10 bg-fog p-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-ink/45">Shared already</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-ink/70">Shared already</p>
             <p className="mt-1 text-xs text-ink/70">{diff.shared.length > 0 ? diff.shared.join(", ") : "No approved shared work yet."}</p>
           </div>
         </div>

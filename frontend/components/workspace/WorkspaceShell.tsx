@@ -73,7 +73,7 @@ export function WorkspaceShell({ initialSample }: { initialSample?: string }) {
       <div className="min-h-screen">
         <SiteHeader />
         <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6" aria-busy="true">
-          <p className="mb-4 text-sm font-semibold text-ink/55">Loading this browser&apos;s workspace…</p>
+          <p className="mb-4 text-sm font-semibold text-ink/70">Loading this browser&apos;s workspace…</p>
           <SkeletonLines count={4} />
         </main>
       </div>
@@ -109,7 +109,7 @@ export function WorkspaceShell({ initialSample }: { initialSample?: string }) {
                   <button
                     type="button"
                     className={`inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold transition sm:px-4 ${
-                      active ? "bg-ink text-white" : disabled ? "text-ink/30" : "text-ink/60 hover:bg-ink/5 hover:text-ink"
+                      active ? "bg-ink text-white" : disabled ? "text-ink/40" : "text-ink/70 hover:bg-ink/5 hover:text-ink"
                     }`}
                     disabled={disabled}
                     aria-current={active ? "step" : undefined}
@@ -120,7 +120,7 @@ export function WorkspaceShell({ initialSample }: { initialSample?: string }) {
                   >
                     <span
                       className={`grid size-5 place-items-center rounded-full text-[10px] font-extrabold ${
-                        active ? "bg-white/15 text-white" : "bg-ink/5 text-ink/50"
+                        active ? "bg-white/15 text-white" : "bg-ink/5 text-ink/70"
                       }`}
                     >
                       {index + 1}
@@ -174,7 +174,7 @@ export function WorkspaceShell({ initialSample }: { initialSample?: string }) {
                 {analysing && (
                   <div className="rounded-2xl border border-cobalt/20 bg-cobalt/5 p-4" role="status">
                     <p className="text-sm font-semibold text-cobalt">Checking the request…</p>
-                    <p className="mt-1 text-xs text-ink/55">AI proposes. Code checks every quote before anything reaches the brief.</p>
+                    <p className="mt-1 text-xs text-ink/70">AI proposes. Code checks every quote before anything reaches the brief.</p>
                   </div>
                 )}
                 <PasteStep />

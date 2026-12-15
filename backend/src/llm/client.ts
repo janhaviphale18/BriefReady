@@ -84,6 +84,16 @@ type AttemptOutcome<T> =
 const maxBackoffMs = 8000;
 const maxRetryAfterMs = 15000;
 
+function dedupePlan(steps: AttemptStep[]): AttemptStep[] {
+  const seen = new Set<string>();
+  return steps.filter((step) => {
+    const key = `${step.provider}:${step.model}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function buildAttemptPlan(): AttemptStep[] {
   const primary = config.AI_PRIMARY_PROVIDER;
   const fallback = config.AI_FALLBACK_PROVIDER;
@@ -91,21 +101,19 @@ export function buildAttemptPlan(): AttemptStep[] {
   const hasFallback = fallback !== "none" && fallback !== primary && providerConfigured[fallback];
 
   if (hasPrimary && hasFallback) {
-    return [
+    return dedupePlan([
       { provider: primary, model: modelFor(primary) },
       { provider: fallback, model: modelFor(fallback) },
-      { provider: fallback, model: modelFor(fallback) },
-    ];
+    ]);
   }
 
   const provider = hasPrimary ? primary : hasFallback ? fallback : null;
   if (!provider) return [];
 
-  return [
+  return dedupePlan([
     { provider, model: modelFor(provider) },
     { provider, model: fallbackModelFor(provider) },
-    { provider, model: fallbackModelFor(provider) },
-  ];
+  ]);
 }
 
 function wait(milliseconds: number): Promise<void> {
@@ -245,7 +253,7 @@ export async function generateJson<T>(
   options: GenerateOptions<T>,
   dependencies: GenerateDependencies = {},
 ): Promise<GenerateResult<T>> {
-  const plan = dependencies.plan ?? buildAttemptPlan();
+  const plan = [...(dependencies.plan ?? buildAttemptPlan())];
   if (plan.length === 0) {
     throw new LlmUnavailableError("No AI provider is configured.", 0, []);
   }
@@ -254,6 +262,7 @@ export async function generateJson<T>(
   const requestId = randomUUID();
   const diagnostics: AttemptDiagnostic[] = [];
   const abandoned = new Set<AiProvider>();
+  const structuredRetried = new Set<AiProvider>();
   let attemptCount = 0;
   let lastError = "unknown error";
 
@@ -336,6 +345,16 @@ export async function generateJson<T>(
 
     if (!outcome.retryable) {
       abandoned.add(step.provider);
+    }
+
+    const structuredRetry =
+      outcome.retryable &&
+      (outcome.code === "json_validate_failed" || outcome.code === "json_schema_validation_failed") &&
+      index === plan.length - 1 &&
+      !structuredRetried.has(step.provider);
+    if (structuredRetry) {
+      structuredRetried.add(step.provider);
+      plan.push({ provider: step.provider, model: step.model });
     }
 
     const next = nextEligibleStep(plan, index, abandoned);

@@ -3,12 +3,13 @@ import { analyzeRequestSchema } from "../schemas/index.js";
 import { HttpError } from "../middleware/errors.js";
 import { aiMode } from "../config.js";
 import { analyseRules, analysisNotice } from "../domain/rules.js";
+import { extractFacts } from "../domain/extractFacts.js";
 import { findSample } from "../domain/samples.js";
 import { generateJson, LlmUnavailableError } from "../llm/client.js";
 import { analysisJsonSchema } from "../llm/jsonSchema.js";
 import { analyzeSystemPrompt, analyzeUserPrompt } from "../llm/prompts.js";
 import { analysisDraftSchema } from "../schemas/index.js";
-import { validateAnalysis } from "../validators/analyze.js";
+import { mergeFacts, validateAnalysis, validateFacts } from "../validators/analyze.js";
 
 export const analyzeRouter = Router();
 
@@ -37,6 +38,7 @@ analyzeRouter.post("/", async (request, response) => {
       saved: false,
       sample: Boolean(sample),
       requirements: result.requirements,
+      facts: result.facts,
       vagueTerms: result.vagueTerms,
       forks: result.forks,
       notice: analysisNotice(Boolean(sample), false),
@@ -53,6 +55,10 @@ analyzeRouter.post("/", async (request, response) => {
       jsonSchema: analysisJsonSchema,
     });
     const result = validateAnalysis(text, generated.data, generated.provider);
+    const facts = mergeFacts(
+      extractFacts(text),
+      validateFacts(text, generated.data.facts, "request"),
+    );
     response.json({
       engine: generated.engine,
       provider: generated.provider,
@@ -61,6 +67,7 @@ analyzeRouter.post("/", async (request, response) => {
       saved: false,
       sample: false,
       requirements: result.requirements,
+      facts,
       vagueTerms: result.vagueTerms,
       forks: result.forks,
       notice: result.notice,

@@ -67,7 +67,7 @@ export function ProjectPicker({ open, onOpenChange }: { open: boolean; onOpenCha
         </p>
       )}
       {projects.length === 0 ? (
-        <p className="rounded-xl border border-ink/10 bg-fog px-3 py-3 text-sm text-ink/60">
+        <p className="rounded-xl border border-ink/10 bg-fog px-3 py-3 text-sm text-ink/70">
           No project has been saved yet. Paste a request to start one.
         </p>
       ) : (
@@ -83,7 +83,7 @@ export function ProjectPicker({ open, onOpenChange }: { open: boolean; onOpenCha
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold">{project.name}</p>
-                  <p className="text-[11px] text-ink/55">
+                  <p className="text-[11px] text-ink/70">
                     {project.nodeCount} nodes · {project.baselineCount} baseline
                     {project.baselineCount === 1 ? "" : "s"} · {formatDateTime(project.updatedAt)}
                   </p>

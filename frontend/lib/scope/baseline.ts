@@ -139,20 +139,42 @@ function decisionLines(project: Project, statuses: string[]): string[] {
     .map((node) => `- **${node.title}**: ${node.detail || "No detail."} (${node.status})`);
 }
 
+function nodeLines(project: Project, type: ScopeNode["type"], statuses: string[]): string[] {
+  return project.nodes
+    .filter(
+      (node) => node.type === type && statuses.includes(node.status) && node.origin !== "template",
+    )
+    .map((node) => `- ${node.title}: ${node.status}${node.origin === "inferred" ? " (inferred)" : ""}`);
+}
+
+function approvalHistory(project: Project): string[] {
+  const lines: string[] = [];
+  for (const node of project.nodes) {
+    for (const entry of node.history) {
+      if (entry.action !== "approved") continue;
+      lines.push(`- ${node.title}: ${entry.note || "Approved"} (${entry.at})`);
+    }
+  }
+  return lines.slice(-40);
+}
+
 export function receiptMarkdown(project: Project, baseline: Baseline | null): string {
   const approved = decisionLines(project, ["approved"]);
   const open = decisionLines(project, ["open", "proposed", "conflicted", "deferred"]);
   const excluded = decisionLines(project, ["excluded"]);
-  const deliverables = project.nodes
-    .filter((node) => node.type === "deliverable")
-    .map((node) => `- ${node.title}: ${node.status}`);
-  const acceptance = project.nodes
-    .filter((node) => node.type === "acceptance")
-    .map((node) => `- ${node.title}: ${node.status}`);
-  const assumptions = project.nodes
-    .filter((node) => node.origin === "inferred" || node.origin === "template")
+  const stated = decisionLines(project, ["stated"]);
+  const statements = nodeLines(project, "statement", ["stated", "approved"]);
+  const deliverables = nodeLines(project, "deliverable", ["approved"]);
+  const proposedDeliverables = nodeLines(project, "deliverable", ["proposed", "open", "deferred"]);
+  const acceptance = nodeLines(project, "acceptance", ["approved"]);
+  const inferred = project.nodes
+    .filter((node) => node.origin === "inferred" && node.status !== "approved")
     .slice(0, 40)
-    .map((node) => `- ${node.title} (${node.origin}, ${node.status})`);
+    .map((node) => `- ${node.title} (${node.status})`);
+  const templates = project.nodes
+    .filter((node) => node.origin === "template")
+    .slice(0, 40)
+    .map((node) => `- ${node.title} (${node.type}, ${node.status})`);
   const evidence = project.nodes
     .filter((node) => node.evidence)
     .map(
@@ -164,6 +186,7 @@ export function receiptMarkdown(project: Project, baseline: Baseline | null): st
   const approval = baseline
     ? [`- Version ${baseline.version} frozen ${baseline.approval.approvedAt} by ${baseline.approval.approvedBy}.`]
     : ["- No baseline frozen yet."];
+  const history = approvalHistory(project);
   const drift = baseline
     ? driftSinceBaseline(project).map((item) => `- ${item.kind}: ${item.title} (${item.before} to ${item.after})`)
     : [];
@@ -184,11 +207,16 @@ export function receiptMarkdown(project: Project, baseline: Baseline | null): st
     section("Agreed scope", approved),
     section("Open decisions", open),
     section("Excluded", excluded),
-    section("Deliverables", deliverables),
-    section("Acceptance tests", acceptance),
-    section("Assumptions and template items", assumptions),
+    section("Stated by the client, not approved", stated),
+    section("Client statements", statements),
+    section("Deliverables, approved only", deliverables),
+    section("Deliverables still proposed", proposedDeliverables),
+    section("Acceptance tests, approved only", acceptance),
+    section("Inferred, awaiting your decision", inferred),
+    section("Template suggestions, not client requests", templates),
     section("Evidence ledger", evidence),
     section("Approval", approval),
+    section("Approval history", history),
     section("Drift since baseline", drift),
   ].join("\n");
 }

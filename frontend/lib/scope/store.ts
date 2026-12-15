@@ -23,6 +23,15 @@ export const useScopeStore = create<ScopeStore>()(
         set({ project, history, notice, error });
       }
 
+      function commitResult(result: { project: Project; error: string | null }, notice: string) {
+        if (result.error) {
+          set({ error: result.error });
+          return;
+        }
+        commit(result.project, notice);
+        void get().persistProject();
+      }
+
       return {
         ...initialState,
         displayName: readStoredDisplayName(),
@@ -37,6 +46,12 @@ export const useScopeStore = create<ScopeStore>()(
         },
         setDraftRequest: (value) => set({ draftRequest: value, error: "" }),
         setDraftReply: (value) => set({ draftReply: value, error: "" }),
+        dismissSuggestion: (id) =>
+          set((state) => ({
+            dismissedSuggestions: state.dismissedSuggestions.includes(id)
+              ? state.dismissedSuggestions
+              : [...state.dismissedSuggestions, id],
+          })),
         setDisplayName: (value) => {
           const cleaned = normalizeDisplayName(value);
           try {
@@ -66,6 +81,7 @@ export const useScopeStore = create<ScopeStore>()(
               history: [],
               notice,
               error: "",
+              dismissedSuggestions: [],
             });
             await get().persistProject();
           } catch (error) {
@@ -110,28 +126,14 @@ export const useScopeStore = create<ScopeStore>()(
         decideProposal: (id, decision) => {
           const project = get().project;
           if (!project) return;
-          const at = nowIso();
-          const result = applyProposal(project, id, get().displayName, decision, at);
-          if (result.error) {
-            set({ error: result.error });
-            return;
-          }
-          const label =
-            decision === "accepted" ? "accepted" : decision === "rejected" ? "rejected" : "deferred";
-          commit(result.project, `Change ${label}.`);
-          void get().persistProject();
+          const result = applyProposal(project, id, get().displayName, decision, nowIso());
+          commitResult(result, `Change ${decision}.`);
         },
         choosePlan: (decisionId, tag) => {
           const project = get().project;
           if (!project) return;
-          const at = nowIso();
-          const result = applyVariant(project, decisionId, tag, get().displayName, at);
-          if (result.error) {
-            set({ error: result.error });
-            return;
-          }
-          commit(result.project, `Plan ${tag.toUpperCase()} recorded. Its deliverables are proposed, not approved.`);
-          void get().persistProject();
+          const result = applyVariant(project, decisionId, tag, get().displayName, nowIso());
+          commitResult(result, `Plan ${tag.toUpperCase()} recorded. Its deliverables are proposed, not approved.`);
         },
         freeze: (note) => {
           const project = get().project;
@@ -166,24 +168,20 @@ export const useScopeStore = create<ScopeStore>()(
           if (!project) return;
           const at = nowIso();
           const result = approveNode(project, id, get().displayName, at, "");
-          if (result.error) {
-            set({ error: result.error });
-            return;
-          }
-          commit({ ...project, ...result.graph, updatedAt: at }, `Approved. Recorded for ${get().displayName}.`);
-          void get().persistProject();
+          commitResult(
+            { project: { ...project, ...result.graph, updatedAt: at }, error: result.error },
+            `Approved. Recorded for ${get().displayName}.`,
+          );
         },
         setStatus: (id, status) => {
           const project = get().project;
           if (!project) return;
           const at = nowIso();
           const result = setNodeStatus(project, id, status, at, `Marked ${status} by ${get().displayName}.`);
-          if (result.error) {
-            set({ error: result.error });
-            return;
-          }
-          commit({ ...project, ...result.graph, updatedAt: at }, `Moved to ${status}.`);
-          void get().persistProject();
+          commitResult(
+            { project: { ...project, ...result.graph, updatedAt: at }, error: result.error },
+            `Moved to ${status}.`,
+          );
         },
         editNode: (id, patch) => {
           const project = get().project;
@@ -238,6 +236,7 @@ export const useScopeStore = create<ScopeStore>()(
         draftRequest: state.draftRequest,
         draftReply: state.draftReply,
         displayName: state.displayName,
+        dismissedSuggestions: state.dismissedSuggestions,
       }),
       onRehydrateStorage: () => (state) => {
         state?.setHydrated(true);

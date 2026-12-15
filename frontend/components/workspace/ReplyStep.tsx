@@ -161,12 +161,12 @@ export function ReplyStep() {
           onChange={(event) => setDraftReply(event.target.value)}
           placeholder="Paste the client's exact reply. A bare yes will not change anything."
         />
-        <p className="mt-2 flex items-start gap-2 text-[11px] leading-relaxed text-ink/55">
+        <p className="mt-2 flex items-start gap-2 text-[11px] leading-relaxed text-ink/70">
           <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           Your text is sent to Google Gemini or Groq. Don&apos;t paste confidential or personal details.
         </p>
         <div className="mt-3">
-          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/45">Test replies</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/70">Test replies</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {replyPrompts.map((prompt) => (
               <button
@@ -222,10 +222,10 @@ export function ReplyStep() {
               <article key={proposal.id} className="rounded-2xl border border-ink/10 bg-white p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/45">{proposal.title}</p>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/70">{proposal.title}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                       <StatusBadge status={proposal.before.status} />
-                      <span className="text-ink/50">{proposal.before.status === "Missing" ? "not mentioned" : proposal.before.value}</span>
+                      <span className="text-ink/70">{proposal.before.status === "Missing" ? "not mentioned" : proposal.before.value}</span>
                       <ArrowRight className="size-4 text-ink/35" aria-hidden="true" />
                       <StatusBadge status={proposal.after.status} />
                       <span className="font-semibold text-ink/85">{proposal.after.value}</span>
@@ -253,7 +253,7 @@ export function ReplyStep() {
                     <Quote className="mt-0.5 size-4 shrink-0 text-cobalt" aria-hidden="true" />
                     <span>“{proposal.quote}”</span>
                   </p>
-                  <p className="mt-1.5 pl-6 text-[11px] text-ink/50">{proposal.reason}</p>
+                  <p className="mt-1.5 pl-6 text-[11px] text-ink/70">{proposal.reason}</p>
                 </blockquote>
 
                 {proposal.warnings.length > 0 && (
@@ -275,7 +275,7 @@ export function ReplyStep() {
 
                 {editing && (
                   <div className="mt-3 grid gap-2 rounded-xl border border-cobalt/20 bg-cobalt/5 p-3 sm:grid-cols-[8rem_1fr]">
-                    <label className="block text-xs font-bold uppercase tracking-[0.1em] text-ink/55">
+                    <label className="block text-xs font-bold uppercase tracking-[0.1em] text-ink/70">
                       Status
                       <select
                         className="field-sm mt-1"
@@ -289,7 +289,7 @@ export function ReplyStep() {
                         ))}
                       </select>
                     </label>
-                    <label className="block text-xs font-bold uppercase tracking-[0.1em] text-ink/55">
+                    <label className="block text-xs font-bold uppercase tracking-[0.1em] text-ink/70">
                       Wording on the receipt
                       <input
                         className="field-sm mt-1"
@@ -347,7 +347,7 @@ export function ReplyStep() {
               ? "This reply proposed no change."
               : "Every proposal from this reply has a verdict."}
           </p>
-          <p className="mt-1 text-xs leading-relaxed text-ink/60">{latestRound.notice}</p>
+          <p className="mt-1 text-xs leading-relaxed text-ink/70">{latestRound.notice}</p>
         </section>
       )}
 
@@ -359,7 +359,7 @@ export function ReplyStep() {
               <h3 id="rounds-heading" className="text-xl font-extrabold">
                 Reply history
               </h3>
-              <p className="text-xs text-ink/55">Every reply, every verdict, in order.</p>
+              <p className="text-xs text-ink/70">Every reply, every verdict, in order.</p>
             </div>
           </div>
           <ol className="mt-3 space-y-2">
@@ -370,7 +370,7 @@ export function ReplyStep() {
               const stillPending = round.proposals.filter((proposal) => proposal.verdict === "pending").length;
               return (
                 <li key={round.id} className="rounded-xl border border-ink/10 bg-fog p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-ink/55">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-ink/70">
                     <span>Reply {index + 1}</span>
                     <span>
                       {formatDateTime(round.at)} · {engineLabel(round.engine)}
@@ -383,7 +383,7 @@ export function ReplyStep() {
                     {edited > 0 && <span className="rounded-full bg-cobalt/10 px-2 py-0.5 text-cobalt">{edited} edited</span>}
                     {rejected > 0 && <span className="rounded-full bg-missing/10 px-2 py-0.5 text-missing">{rejected} rejected</span>}
                     {stillPending > 0 && <span className="rounded-full bg-unclear/10 px-2 py-0.5 text-unclear">{stillPending} waiting</span>}
-                    {round.proposals.length === 0 && <span className="rounded-full bg-ink/5 px-2 py-0.5 text-ink/60">no change</span>}
+                    {round.proposals.length === 0 && <span className="rounded-full bg-ink/5 px-2 py-0.5 text-ink/70">no change</span>}
                   </div>
                 </li>
               );
@@ -404,7 +404,7 @@ export function ReplyStep() {
       </div>
 
       {pending > 0 && (
-        <p className="text-xs text-ink/50">
+        <p className="text-xs text-ink/70">
           The receipt can wait, but it is already available. Pending proposals are not in the brief until you approve
           them.
         </p>

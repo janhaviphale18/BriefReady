@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { buildProjectFromAnalysis, chooseVariantTag, evidenceCounts } from "@/lib/scope/build";
+import { dependsOnCycle } from "@/lib/scope/graph";
 import { nodeId } from "@/lib/scope/ids";
 import { projectSchema } from "@/lib/scope/model";
-import { stageReady } from "@/lib/scope/stages";
+import { baselineReady, stageReady } from "@/lib/scope/stages";
+import { decisionTemplates } from "@/lib/scope/templates";
+import { skeletonGraph } from "@/lib/scope/templateGraph";
 import type { AnalysisResponse } from "@/lib/types";
 import { demoRequest, demoRequirements } from "./fixtures";
 
@@ -77,6 +80,21 @@ describe("scope project construction", () => {
     expect(counts.verified).toBeGreaterThan(0);
     expect(counts.unverified).toBe(0);
   });
+
+  it("builds a template graph with no dependency loop", () => {
+    const graph = skeletonGraph(
+      decisionTemplates.map((template) => ({
+        key: template.key,
+        status: "open" as const,
+        value: template.fallbackValue,
+        evidence: null,
+        origin: "template" as const,
+        tag: "a" as const,
+      })),
+      "2026-12-15T10:00:00.000Z",
+    );
+    expect(dependsOnCycle(graph)).toBeNull();
+  });
 });
 
 describe("variant choice and stage gating", () => {
@@ -91,7 +109,8 @@ describe("variant choice and stage gating", () => {
     const project = buildProjectFromAnalysis(demoRequest, analysis(), "Asha");
     expect(stageReady(project, "graph").ok).toBe(true);
     expect(stageReady(project, "simulate").ok).toBe(true);
-    expect(stageReady(project, "baseline").ok).toBe(false);
+    expect(stageReady(project, "baseline").ok).toBe(true);
+    expect(baselineReady(project).ok).toBe(false);
     expect(stageReady(project, "drift").ok).toBe(false);
   });
 });

@@ -10,7 +10,7 @@ export function isBareAffirmation(reply: string): boolean {
     .replace(/\s+/g, " ")
     .replace(/^[,\s]+|[,\s]+$/g, "")
     .trim();
-  return /^(yes|yeah|yep|ok|okay|sure|sounds good|that works|yes that works|yes, that works|perfect|great|agreed|correct|no problem|fine)[,\s]*(that works|thanks|thank you|great|perfect|agreed|correct)?$/.test(
+  return /^(yes|yeah|yep|ok|okay|sure|sounds good|that works|yes that works|perfect|great|agreed|correct|no problem|fine|thanks|thank you|thankyou|many thanks|cheers|all good)[,\s]*(that works|thanks|thank you|great|perfect|agreed|correct|all good)?$/.test(
     normalized,
   );
 }

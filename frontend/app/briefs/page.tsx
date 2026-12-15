@@ -88,7 +88,7 @@ export default function BriefsPage() {
           <div className="mt-6 rounded-2xl border border-dashed border-ink/20 bg-white p-10 text-center">
             <FolderOpen className="mx-auto size-9 text-ink/25" aria-hidden="true" />
             <h2 className="mt-3 font-display text-2xl font-extrabold">No saved briefs yet.</h2>
-            <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-ink/55">
+            <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-ink/70">
               Check a client request, take the receipt, then save it here. You can reopen and edit it later on this
               device.
             </p>
@@ -109,8 +109,8 @@ export default function BriefsPage() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <h2 className="truncate text-xl font-extrabold">{brief.name}</h2>
-                      <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-ink/60">{brief.data.request}</p>
-                      <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold text-ink/55">
+                      <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-ink/70">{brief.data.request}</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold text-ink/70">
                         <span className="rounded-full bg-confirmed/10 px-2 py-0.5 text-confirmed">{settled} settled</span>
                         <span className="rounded-full bg-missing/10 px-2 py-0.5 text-missing">{openCount} open</span>
                         <span className="rounded-full bg-ink/5 px-2 py-0.5">

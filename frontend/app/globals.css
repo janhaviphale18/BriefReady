@@ -74,19 +74,19 @@
 
 @layer components {
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-full bg-cobalt px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-ink disabled:opacity-40;
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-cobalt px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-ink disabled:opacity-40;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-full border border-ink/20 bg-white px-5 py-2.5 text-sm font-semibold text-ink transition hover:border-ink/40 hover:bg-fog disabled:opacity-40;
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-ink/20 bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink/40 hover:bg-fog disabled:opacity-40;
   }
 
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-ink/80 transition hover:bg-ink/5 hover:text-ink disabled:opacity-40;
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-ink/80 transition-colors hover:bg-ink/5 hover:text-ink disabled:opacity-40;
   }
 
   .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 rounded-full border border-missing/30 bg-missing/5 px-5 py-2.5 text-sm font-semibold text-missing transition hover:bg-missing/10 disabled:opacity-40;
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-missing/30 bg-missing/5 px-5 py-2.5 text-sm font-semibold text-missing transition-colors hover:bg-missing/10 disabled:opacity-40;
   }
 
   .panel {

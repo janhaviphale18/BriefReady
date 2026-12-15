@@ -8,6 +8,7 @@ export interface ScopeStore {
   draftRequest: string;
   draftReply: string;
   displayName: string;
+  dismissedSuggestions: string[];
   analysing: boolean;
   reading: boolean;
   saving: boolean;
@@ -19,6 +20,7 @@ export interface ScopeStore {
   setDraftRequest: (value: string) => void;
   setDraftReply: (value: string) => void;
   setDisplayName: (value: string) => void;
+  dismissSuggestion: (id: string) => void;
   analyse: () => Promise<void>;
   readClientReply: () => Promise<void>;
   decideProposal: (id: string, decision: "accepted" | "rejected" | "deferred") => void;
@@ -44,6 +46,7 @@ export const initialState = {
   draftRequest: "",
   draftReply: "",
   displayName: "This browser",
+  dismissedSuggestions: [] as string[],
   analysing: false,
   reading: false,
   saving: false,

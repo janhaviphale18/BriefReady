@@ -129,7 +129,7 @@ export function LabelStep({
               key={value}
               type="button"
               className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition ${
-                filter === value ? "bg-ink text-white" : "text-ink/60 hover:text-ink"
+                filter === value ? "bg-ink text-white" : "text-ink/70 hover:text-ink"
               }`}
               aria-pressed={filter === value}
               onClick={() => setFilter(value)}
@@ -164,7 +164,7 @@ export function LabelStep({
                     <h3 className="text-base font-bold">{requirement.title}</h3>
                     <StatusBadge status={requirement.status} />
                     {requirement.source !== "request" && (
-                      <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-ink/40">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-ink/70">
                         {requirement.source}
                       </span>
                     )}
@@ -200,14 +200,14 @@ export function LabelStep({
                       <span>“{requirement.quote}”</span>
                     </p>
                   ) : (
-                    <p className="text-xs italic text-ink/45">No exact quote. {isOpen ? "Stays open." : "Manual exclusion."}</p>
+                    <p className="text-xs italic text-ink/70">No exact quote. {isOpen ? "Stays open." : "Manual exclusion."}</p>
                   )}
-                  <p className="mt-1.5 pl-5 text-[11px] text-ink/50">{requirement.reason}</p>
+                  <p className="mt-1.5 pl-5 text-[11px] text-ink/70">{requirement.reason}</p>
                 </div>
                 {requirement.quote && (
                   <button
                     type="button"
-                    className="justify-self-start rounded-full border border-ink/15 px-2.5 py-1 text-[11px] font-semibold text-ink/60 transition hover:border-cobalt hover:text-cobalt"
+                    className="justify-self-start rounded-full border border-ink/15 px-2.5 py-1 text-[11px] font-semibold text-ink/70 transition hover:border-cobalt hover:text-cobalt"
                     onFocus={() => onActiveQuote(requirement.quote)}
                     onClick={() => onActiveQuote(requirement.quote)}
                   >
@@ -221,7 +221,7 @@ export function LabelStep({
         {visible.length === 0 && (
           <div className="rounded-2xl border border-dashed border-ink/20 bg-white p-8 text-center">
             <p className="font-semibold">Nothing in this filter.</p>
-            <p className="mt-1 text-sm text-ink/55">Switch back to all decisions.</p>
+            <p className="mt-1 text-sm text-ink/70">Switch back to all decisions.</p>
           </div>
         )}
       </div>
@@ -313,7 +313,7 @@ export function LabelStep({
               />
             </label>
             {editor.status === "Confirmed" && (
-              <p className="text-xs leading-relaxed text-ink/55">
+              <p className="text-xs leading-relaxed text-ink/70">
                 The quote must appear in the request, with no hedge words and no negation.
               </p>
             )}

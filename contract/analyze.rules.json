@@ -16,6 +16,21 @@
       "reason": "\"soon\" leaves the outcome open."
     }
   ],
+  "facts": [
+    {
+      "id": "fact-booking-0",
+      "key": "booking",
+      "decisionKey": "booking",
+      "title": "Booking flow",
+      "value": "A booking flow, enquiry or live slots",
+      "status": "Unclear",
+      "quote": "Customers should be able to book tables soon.",
+      "start": 49,
+      "end": 96,
+      "reason": "\"soon\" leaves the outcome open.",
+      "source": "request"
+    }
+  ],
   "vagueTerms": [
     {
       "id": "vague-soon-0",

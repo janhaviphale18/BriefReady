@@ -7,6 +7,45 @@ function decisionByKey(project: Project, key: string): ScopeNode | null {
   return project.nodes.find((node) => node.id === nodeId("decision", key)) ?? null;
 }
 
+export function isSimulatable(node: ScopeNode): boolean {
+  if (node.type !== "decision") return false;
+  return node.status === "open" || node.status === "proposed" || node.status === "conflicted";
+}
+
+export function simulatableDecisions(project: Project): ScopeNode[] {
+  return project.nodes.filter(isSimulatable);
+}
+
+function templateFor(decision: ScopeNode): DecisionTemplate | null {
+  const known = decision.decisionKey ? decisionTemplateByKey.get(decision.decisionKey) : undefined;
+  if (known) return known;
+  if (!decision.decisionKey) return null;
+  const title = decision.title;
+  const lower = title.toLowerCase();
+  return {
+    key: decision.decisionKey,
+    title,
+    priority: 99,
+    optional: false,
+    question: `What should ${lower} be?`,
+    short: title,
+    fallbackValue: decision.detail || "Not decided",
+    unclearValue: decision.detail || "Not decided",
+    trigger: /$^/,
+    dependsOn: [],
+    variantA: {
+      value: decision.detail && decision.detail !== "Not decided" ? decision.detail : `Keep ${lower} as discussed`,
+      deliverables: [`${title} written down`],
+      acceptance: [`The client confirms ${lower} in writing.`],
+    },
+    variantB: {
+      value: `Agree a different ${lower}`,
+      deliverables: [`${title} alternative written down`],
+      acceptance: [`The client confirms the alternative for ${lower}.`],
+    },
+  };
+}
+
 function approvedTitles(project: Project): string[] {
   return project.nodes
     .filter((node) => node.status === "approved" && node.type !== "decision")
@@ -57,7 +96,8 @@ export function scenarioDiff(planA: Plan, planB: Plan, project: Project, templat
 export function buildScenario(project: Project, decisionId: string, at: string): Scenario | null {
   const decision = project.nodes.find((node) => node.id === decisionId);
   if (!decision?.decisionKey) return null;
-  const template = decisionTemplateByKey.get(decision.decisionKey);
+  if (!isSimulatable(decision)) return null;
+  const template = templateFor(decision);
   if (!template) return null;
   const planA = buildPlan(project, template, "a");
   const planB = buildPlan(project, template, "b");
@@ -91,8 +131,11 @@ export function applyVariant(
 ): { project: Project; error: string | null } {
   const decision = project.nodes.find((node) => node.id === decisionId);
   if (!decision?.decisionKey) return { project, error: "That decision is no longer in the graph." };
-  const template = decisionTemplateByKey.get(decision.decisionKey);
-  if (!template) return { project, error: "There is no template for that decision." };
+  if (!isSimulatable(decision)) {
+    return { project, error: "This decision is not open, so there is nothing to simulate." };
+  }
+  const template = templateFor(decision);
+  if (!template) return { project, error: "That decision is not part of the template library." };
   const scenario = buildScenario(project, decisionId, at);
   if (!scenario) return { project, error: "The two plans could not be built." };
 
@@ -167,7 +210,7 @@ export function applyVariant(
 
 export function impactSummary(scenario: Scenario): string {
   const deliverables = new Set([...scenario.planA.deliverables, ...scenario.planB.deliverables]);
-  return `${deliverables.size} possible deliverables, ${scenario.diff.newAcceptance.length} acceptance tests, ${scenario.diff.newQuestions.length} open questions.`;
+  return `${deliverables.size} possible deliverables, ${scenario.diff.newAcceptance.length} acceptance tests, ${scenario.diff.newQuestions.length} open questions`;
 }
 
 export function edgeCountFor(project: Project, decisionId: string): number {

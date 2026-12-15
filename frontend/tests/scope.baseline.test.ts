@@ -9,7 +9,7 @@ const later = "2026-12-17T09:00:00.000Z";
 
 function approvedProject() {
   const project = makeProject();
-  const graph = approveNode(project, nodeId("decision", "booking"), "Asha", at, "").graph;
+  const graph = approveNode(project, nodeId("decision", "content"), "Asha", at, "").graph;
   return { ...project, ...graph };
 }
 
@@ -104,6 +104,6 @@ describe("baseline freeze and receipt", () => {
     expect(receipt).toContain("Version 1 frozen");
     expect(receipt).toContain("by Asha");
     expect(receipt).toContain("## Agreed scope");
-    expect(receipt).toContain("**Booking flow**");
+    expect(receipt).toContain("**Content supplier**");
   });
 });

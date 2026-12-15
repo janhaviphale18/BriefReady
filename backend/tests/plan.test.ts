@@ -38,33 +38,27 @@ describe("attempt plan", () => {
     expect(buildAttemptPlan()).toEqual([]);
   });
 
-  it("keeps the Gemini-only model plan when Groq is not configured", async () => {
+  it("keeps a deduped Gemini model plan when Groq is not configured", async () => {
     process.env.GEMINI_API_KEY = "test-gemini";
     const { buildAttemptPlan } = await import("../src/llm/client.js");
     expect(buildAttemptPlan()).toEqual([
       { provider: "gemini", model: "gemini-primary" },
       { provider: "gemini", model: "gemini-fallback" },
-      { provider: "gemini", model: "gemini-fallback" },
     ]);
   });
 
-  it("uses Groq when only Groq is configured", async () => {
+  it("uses one Groq attempt when only Groq is configured", async () => {
     process.env.GROQ_API_KEY = "test-groq";
     const { buildAttemptPlan } = await import("../src/llm/client.js");
-    expect(buildAttemptPlan()).toEqual([
-      { provider: "groq", model: "groq-model" },
-      { provider: "groq", model: "groq-model" },
-      { provider: "groq", model: "groq-model" },
-    ]);
+    expect(buildAttemptPlan()).toEqual([{ provider: "groq", model: "groq-model" }]);
   });
 
-  it("tries Gemini once, then Groq twice when both are configured", async () => {
+  it("tries Gemini once, then Groq once when both are configured", async () => {
     process.env.GEMINI_API_KEY = "test-gemini";
     process.env.GROQ_API_KEY = "test-groq";
     const { buildAttemptPlan } = await import("../src/llm/client.js");
     expect(buildAttemptPlan()).toEqual([
       { provider: "gemini", model: "gemini-primary" },
-      { provider: "groq", model: "groq-model" },
       { provider: "groq", model: "groq-model" },
     ]);
   });
@@ -78,7 +72,6 @@ describe("attempt plan", () => {
     expect(buildAttemptPlan()).toEqual([
       { provider: "groq", model: "groq-model" },
       { provider: "gemini", model: "gemini-primary" },
-      { provider: "gemini", model: "gemini-primary" },
     ]);
   });
 
@@ -89,7 +82,6 @@ describe("attempt plan", () => {
     const { buildAttemptPlan } = await import("../src/llm/client.js");
     expect(buildAttemptPlan()).toEqual([
       { provider: "gemini", model: "gemini-primary" },
-      { provider: "gemini", model: "gemini-fallback" },
       { provider: "gemini", model: "gemini-fallback" },
     ]);
   });

@@ -1,87 +1,34 @@
-import type { Proposal as LegacyProposal, Status as LegacyStatus } from "../types";
-import { admissionId, changeProposalId, messageId, nodeId } from "./ids";
-import type { ChangeProposal, NodeHistory, NodeStatus, Project, ScopeNode } from "./model";
+import { admissionId } from "./ids";
+import type { NodeHistory, NodeStatus, Project, ScopeNode } from "./model";
+import { isManualExclusion } from "./exclusions";
 import { locateQuote } from "./quote";
-import { decisionTemplateByKey } from "./templates";
+import { decisionTemplateByKey, type DecisionTemplate } from "./templates";
 import { chooseVariantTag } from "./build";
 import { expandDecision } from "./templateGraph";
 
-function legacyStatusToNode(status: LegacyStatus): NodeStatus {
-  if (status === "Confirmed") return "stated";
-  if (status === "Excluded") return "excluded";
-  return "open";
+export { impactFor, proposalFromLegacy, proposalFromScopeChange, replyMessageIdFor } from "./proposals";
+
+function tokens(value: string): string[] {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => (word.length > 3 && word.endsWith("s") ? word.slice(0, -1) : word));
 }
 
-function changeTypeFor(proposal: LegacyProposal): ChangeProposal["changes"][number]["type"] {
-  if (proposal.before.status === "Missing") return "addition";
-  if (proposal.after.status === "Excluded") return "removal";
-  if (proposal.conflict) return "contradiction";
-  return proposal.after.status === proposal.before.status ? "modification" : "modification";
+function overlap(words: string[], value: string): number {
+  const target = new Set(tokens(value));
+  return words.filter((word) => target.has(word)).length;
 }
 
-function childTitle(project: Project, decisionKey: string | null, type: ScopeNode["type"]): string[] {
-  return project.nodes
-    .filter((node) => node.type === type && node.decisionKey === decisionKey)
-    .map((node) => node.title);
-}
-
-export function impactFor(project: Project, decisionKey: string | null) {
-  const decisionId = decisionKey ? nodeId("decision", decisionKey) : "";
-  const template = decisionKey ? decisionTemplateByKey.get(decisionKey) : undefined;
-  const dependencyTitles = (template?.dependsOn ?? [])
-    .map((key) => project.nodes.find((node) => node.id === nodeId("decision", key)))
-    .filter((node): node is ScopeNode => Boolean(node));
-  const questions = project.nodes.filter(
-    (node) => node.type === "question" && node.decisionKey === decisionKey,
-  );
-  return {
-    deliverables: childTitle(project, decisionKey, "deliverable"),
-    dependencies: dependencyTitles.map((node) => node.title),
-    openDecisions: dependencyTitles
-      .filter((node) => node.status !== "approved" && node.status !== "excluded")
-      .map((node) => node.title),
-    acceptance: childTitle(project, decisionKey, "acceptance"),
-    questions: questions.map((node) => node.title),
-    affectedNodeIds: [decisionId, ...dependencyTitles.map((node) => node.id), ...questions.map((node) => node.id)].filter(
-      Boolean,
-    ),
-  };
-}
-
-export function proposalFromLegacy(
-  project: Project,
-  proposal: LegacyProposal,
-  replyMessageId: string,
-  index: number,
-): ChangeProposal {
-  return {
-    id: changeProposalId(replyMessageId, index),
-    projectId: project.id,
-    sourceMessageId: replyMessageId,
-    summary: proposal.reason || `Client reply changes ${proposal.title}.`,
-    changes: [
-      {
-        type: changeTypeFor(proposal),
-        quote: proposal.quote,
-        targetNodeIds: [nodeId("decision", proposal.decisionKey)],
-        before: `${proposal.before.status}: ${proposal.before.value}`.slice(0, 800),
-        after: `${proposal.after.status}: ${proposal.after.value}`.slice(0, 800),
-        proposedType: "decision",
-        proposedTitle: proposal.title,
-        proposedStatus: legacyStatusToNode(proposal.after.status),
-      },
-    ],
-    impact: impactFor(project, proposal.decisionKey),
-    status: "pending",
-    createdAt: proposal.createdAt,
-    decidedAt: null,
-    decidedBy: null,
-    decisionNote: "",
-  };
-}
-
-export function replyMessageIdFor(reply: string, occurrence: number): string {
-  return messageId("reply", reply, occurrence);
+function tagForValue(template: DecisionTemplate, value: string): "a" | "b" {
+  const words = tokens(value);
+  const scoreA = overlap(words, template.variantA.value);
+  const scoreB = overlap(words, template.variantB.value);
+  if (scoreA === scoreB) return chooseVariantTag(value);
+  return scoreB > scoreA ? "b" : "a";
 }
 
 function refreshChildren(
@@ -107,11 +54,12 @@ function refreshChildren(
   );
   const keptNodes = project.nodes.filter((node) => !removableIds.has(node.id));
   const keptEdges = project.edges.filter((edge) => !removableIds.has(edge.from) && !removableIds.has(edge.to));
-  const tag = chooseVariantTag(afterValue);
+  if (status === "excluded") return { nodes: keptNodes, edges: keptEdges };
+  const tag = tagForValue(template, afterValue);
   const expanded = expandDecision(
     {
       key: template.key,
-      status: status === "excluded" ? "excluded" : "proposed",
+      status: "proposed",
       value: afterValue,
       evidence: decision.evidence,
       origin: "freelancer",
@@ -173,11 +121,39 @@ export function applyProposal(
   let edges = [...project.edges];
   for (const change of proposal.changes) {
     for (const targetId of change.targetNodeIds) {
-      const node = nodes.find((item) => item.id === targetId);
-      if (!node) continue;
+      const existing = nodes.find((item) => item.id === targetId);
+      if (existing && isManualExclusion(existing)) {
+        return {
+          project,
+          error: `${existing.title} was excluded by you. Reopen it in the graph before applying a client change.`,
+        };
+      }
       const located = source ? locateQuote(source.text, change.quote) : null;
-      const nextStatus = change.proposedStatus ?? node.status;
       const afterValue = change.after.replace(/^[A-Za-z]+:\s*/, "").trim();
+      const nextStatus = change.proposedStatus ?? existing?.status ?? "open";
+      const node: ScopeNode =
+        existing ??
+        {
+          id: targetId,
+          type: "decision",
+          title: (change.proposedTitle ?? "Client decision").slice(0, 160),
+          detail: afterValue.slice(0, 800),
+          status: nextStatus,
+          origin: "inferred",
+          evidence: null,
+          scenarioTag: null,
+          decisionKey: change.proposedKey ?? null,
+          createdAt: at,
+          history: [
+            {
+              at,
+              action: "created",
+              note: "Created when a client change was accepted.",
+              fromStatus: null,
+              toStatus: nextStatus,
+            },
+          ],
+        };
       const updated: ScopeNode = {
         ...node,
         detail: afterValue.length > 0 ? afterValue.slice(0, 800) : node.detail,
@@ -203,7 +179,8 @@ export function applyProposal(
           },
         ].slice(-60),
       };
-      nodes = nodes.map((item) => (item.id === targetId ? updated : item));
+      const present = nodes.some((item) => item.id === targetId);
+      nodes = present ? nodes.map((item) => (item.id === targetId ? updated : item)) : [...nodes, updated];
       const refreshed = refreshChildren({ ...project, nodes, edges }, updated, afterValue, nextStatus, at);
       nodes = refreshed.nodes;
       edges = refreshed.edges;

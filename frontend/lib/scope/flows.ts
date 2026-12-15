@@ -1,8 +1,10 @@
 import { analyzeRequest, readReply } from "../api";
+import { decisionKeys, type DecisionKey, type ReplyContext } from "../types";
 import { buildProjectFromAnalysis } from "./build";
-import { proposalFromLegacy, replyMessageIdFor } from "./changes";
+import { proposalFromLegacy, proposalFromScopeChange, replyMessageIdFor } from "./changes";
+import { deferredKeys, isManualExclusion, keyOf } from "./exclusions";
 import { admissionId } from "./ids";
-import type { NodeStatus, Project } from "./model";
+import type { NodeStatus, Project, ScopeNode } from "./model";
 import { nowIso } from "./project";
 import { locateQuote } from "./quote";
 
@@ -10,6 +12,35 @@ export function legacyStatusFor(status: NodeStatus): "Confirmed" | "Unclear" | "
   if (status === "approved" || status === "stated") return "Confirmed";
   if (status === "excluded") return "Excluded";
   return "Unclear";
+}
+
+function decisionNodes(project: Project): ScopeNode[] {
+  return project.nodes.filter((node) => node.type === "decision" && node.decisionKey !== null);
+}
+
+const legacyKeys = new Set<string>(decisionKeys);
+
+function isLegacyKey(key: string): key is DecisionKey {
+  return legacyKeys.has(key);
+}
+
+function contextFor(project: Project): ReplyContext {
+  return {
+    facts: decisionNodes(project).map((node) => ({
+      key: keyOf(node),
+      decisionKey: node.decisionKey ?? keyOf(node),
+      title: node.title,
+      status: legacyStatusFor(node.status),
+      value: node.detail,
+      quote: node.evidence?.quote ?? "",
+      start: node.evidence?.start ?? 0,
+      end: node.evidence?.end ?? 0,
+      reason: node.history.at(-1)?.note ?? "",
+    })),
+    messages: project.messages.map((message) => ({ role: message.kind, text: message.text })),
+    exclusions: project.nodes.filter(isManualExclusion).map(keyOf),
+    deferred: deferredKeys(project),
+  };
 }
 
 export async function analyseIntoProject(
@@ -32,14 +63,15 @@ export async function readReplyIntoProject(
   actor: string,
 ): Promise<{ project: Project; count: number; notice: string }> {
   const request = project.messages.find((message) => message.kind === "request")?.text ?? "";
-  const decisions = project.nodes
-    .filter((node) => node.type === "decision" && node.decisionKey !== null)
+  const decisions = decisionNodes(project)
+    .filter((node) => node.decisionKey !== null && isLegacyKey(node.decisionKey))
+    .slice(0, 13)
     .map((node) => ({
-      decisionKey: node.decisionKey as string,
+      decisionKey: node.decisionKey as DecisionKey,
       status: legacyStatusFor(node.status),
       value: node.detail,
     }));
-  const result = await readReply(request, reply, decisions);
+  const result = await readReply(request, reply, decisions, contextFor(project));
   const at = result.readAt || nowIso();
   const occurrence = project.messages.filter((message) => message.kind === "reply").length;
   const messageId = replyMessageIdFor(reply, occurrence);
@@ -50,12 +82,19 @@ export async function readReplyIntoProject(
       { id: messageId, kind: "reply", text: reply, receivedAt: at, sampleKey: null },
     ],
   };
-  const proposals = result.proposals.map((proposal, index) =>
-    proposalFromLegacy(withMessage, proposal, messageId, index),
-  );
+  const manual = new Set(project.nodes.filter(isManualExclusion).map(keyOf));
+  const changes = (result.scopeChanges ?? []).filter((change) => !manual.has(change.key));
+  const proposals =
+    changes.length > 0
+      ? changes.map((change, index) => proposalFromScopeChange(withMessage, change, messageId, index))
+      : result.proposals.map((proposal, index) =>
+          proposalFromLegacy(withMessage, proposal, messageId, index),
+        );
+  const openItems = result.openItems ?? [];
   const next: Project = {
     ...withMessage,
     proposals: [...withMessage.proposals, ...proposals],
+    openItems,
     admissions: [
       ...withMessage.admissions,
       {
@@ -63,19 +102,24 @@ export async function readReplyIntoProject(
         kind: "reply",
         at,
         title: "Client reply read",
-        detail: `${proposals.length} change${proposals.length === 1 ? "" : "s"} proposed.`,
+        detail: `${proposals.length} change${proposals.length === 1 ? "" : "s"} proposed, ${openItems.length} open item${
+          openItems.length === 1 ? "" : "s"
+        } carried forward.`,
         quote: reply.slice(0, 1200),
         actor,
       },
     ],
     updatedAt: at,
   };
+  const conflict = openItems.filter((item) => item.kind === "exclusion_conflict").length;
   return {
     project: next,
     count: proposals.length,
     notice:
       proposals.length === 0
-        ? result.notice || "No usable change was found in that reply."
+        ? conflict > 0
+          ? `${conflict} reply item matches something you excluded. Nothing was reopened. Check the open items.`
+          : result.notice || "No usable change was found in that reply."
         : `${proposals.length} change${proposals.length === 1 ? "" : "s"} waiting for your decision.`,
   };
 }

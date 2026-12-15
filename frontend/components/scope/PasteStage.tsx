@@ -24,7 +24,7 @@ export function PasteStage() {
           <ClipboardPaste className="size-4 text-cobalt" aria-hidden="true" />
           Paste the enquiry exactly as it arrived
         </label>
-        <p className="mt-1 text-xs leading-relaxed text-ink/55">
+        <p className="mt-1 text-xs leading-relaxed text-ink/70">
           Keep the loose wording. Every quote later has to match this text character for character. Long emails are
           fine up to 20,000 characters.
         </p>
@@ -38,7 +38,7 @@ export function PasteStage() {
           spellCheck
         />
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <p className={`text-xs font-semibold ${tooLong ? "text-missing" : "text-ink/45"}`}>
+          <p className={`text-xs font-semibold ${tooLong ? "text-missing" : "text-ink/70"}`}>
             {draftRequest.length.toLocaleString()} / 20,000 characters
           </p>
           <Button onClick={() => void analyse()} disabled={analysing || tooShort || tooLong}>
@@ -46,7 +46,7 @@ export function PasteStage() {
             {analysing ? "" : "Check the request"}
           </Button>
         </div>
-        <p className="mt-2 text-xs text-ink/45">
+        <p className="mt-2 text-xs text-ink/70">
           {tooShort
             ? "Add at least 20 characters so there is something to check."
             : "Nothing is approved automatically. Every item waits for your decision."}
@@ -56,7 +56,7 @@ export function PasteStage() {
       <aside className="space-y-4">
         <section className="panel">
           <h3 className="text-sm font-bold">Try a sample</h3>
-          <p className="mt-1 text-xs leading-relaxed text-ink/55">
+          <p className="mt-1 text-xs leading-relaxed text-ink/70">
             Samples are labelled in the result. A rules result is not an AI call on your words.
           </p>
           <div className="mt-3 grid gap-2">
@@ -68,7 +68,7 @@ export function PasteStage() {
                 className="rounded-xl border border-ink/15 bg-white px-3 py-2 text-left transition hover:border-cobalt/40 hover:bg-cobalt/5"
               >
                 <span className="block text-sm font-bold">{sample.label}</span>
-                <span className="block text-xs text-ink/55">{sample.description}</span>
+                <span className="block text-xs text-ink/70">{sample.description}</span>
               </button>
             ))}
           </div>
@@ -79,7 +79,7 @@ export function PasteStage() {
             <UserRound className="size-4 text-cobalt" aria-hidden="true" />
             Approval name
           </label>
-          <p className="mt-1 text-xs leading-relaxed text-ink/55">
+          <p className="mt-1 text-xs leading-relaxed text-ink/70">
             Optional. Stored only in this browser and written into approval history. Leave blank for “This browser”.
           </p>
           <input
@@ -93,7 +93,7 @@ export function PasteStage() {
           />
         </section>
 
-        <section className="rounded-2xl border border-ink/10 bg-fog p-4 text-xs leading-relaxed text-ink/60">
+        <section className="rounded-2xl border border-ink/10 bg-fog p-4 text-xs leading-relaxed text-ink/70">
           <p className="font-bold text-ink">What this stage does not do</p>
           <p className="mt-1">
             BriefReady analyses the website scope in the text. It does not model internal business systems such as

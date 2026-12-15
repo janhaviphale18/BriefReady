@@ -1,10 +1,12 @@
 "use client";
 
-import { ArrowRight, Check, CircleSlash, PencilLine } from "lucide-react";
+import { ArrowRight, Check, CircleSlash, PencilLine, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { EvidenceBadge, OriginBadge, ScopeStatusBadge } from "@/components/scope/ScopeBadges";
-import { decisionTemplates } from "@/lib/scope/templates";
+import { isManualExclusion } from "@/lib/scope/exclusions";
 import type { ScopeNode } from "@/lib/scope/model";
+import { templateSuggestions } from "@/lib/scope/suggestions";
+import { decisionTemplates } from "@/lib/scope/templates";
 import { useScopeStore } from "@/lib/scope/store";
 
 const priority = new Map<string, number>(
@@ -21,20 +23,29 @@ export function LabelStage() {
   const approve = useScopeStore((state) => state.approve);
   const setStatus = useScopeStore((state) => state.setStatus);
   const setStage = useScopeStore((state) => state.setStage);
+  const dismissed = useScopeStore((state) => state.dismissedSuggestions);
+  const dismissSuggestion = useScopeStore((state) => state.dismissSuggestion);
 
   if (!project) return null;
-  const decisions = project.nodes.filter((node) => node.type === "decision").sort((a, b) => decisionRank(a) - decisionRank(b));
+  const decisions = project.nodes
+    .filter((node) => node.type === "decision")
+    .sort((a, b) => decisionRank(a) - decisionRank(b));
   const approved = decisions.filter((node) => node.status === "approved").length;
   const open = decisions.filter((node) => node.status === "open" || node.status === "conflicted").length;
+  const excluded = decisions.filter((node) => node.status === "excluded").length;
+  const stated = decisions.filter((node) => node.status === "stated").length;
+  const suggestions = templateSuggestions(project).filter((item) => !dismissed.includes(item.id));
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           <span className="chip">{decisions.length} decisions</span>
-          <span className="chip">{approved} approved</span>
+          <span className="chip border-confirmed/25 text-confirmed">{approved} approved</span>
+          <span className="chip">{stated} stated</span>
           <span className="chip">{open} open</span>
-          <span className="chip">{project.nodes.filter((node) => node.origin === "template").length} template-derived</span>
+          <span className="chip">{excluded} excluded</span>
+          <span className="chip">{suggestions.length} suggestions</span>
         </div>
         <Button variant="secondary" onClick={() => setStage("graph")}>
           Open the graph
@@ -55,14 +66,17 @@ export function LabelStage() {
                     <ScopeStatusBadge status={node.status} />
                     <OriginBadge origin={node.origin} />
                     <EvidenceBadge status={evidence} />
+                    {isManualExclusion(node) && (
+                      <span className="chip border-missing/25 text-missing">Excluded by you</span>
+                    )}
                   </div>
                   <p className="mt-1.5 text-sm leading-relaxed text-ink/70">{node.detail}</p>
                   {node.evidence ? (
-                    <blockquote className="mt-2 border-l-2 border-cobalt/40 pl-3 text-xs italic leading-relaxed text-ink/55">
+                    <blockquote className="mt-2 border-l-2 border-cobalt/40 pl-3 text-xs italic leading-relaxed text-ink/70">
                       “{node.evidence.quote}”
                     </blockquote>
                   ) : (
-                    <p className="mt-2 text-xs font-semibold text-ink/45">
+                    <p className="mt-2 text-xs font-semibold text-ink/70">
                       No quote. This is an assumption or template item until you confirm it.
                     </p>
                   )}
@@ -91,9 +105,47 @@ export function LabelStage() {
         })}
       </ul>
 
-      <p className="text-xs leading-relaxed text-ink/50">
+      <section className="panel" aria-label="Suggested questions">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-1.5 text-sm font-bold">
+              <Sparkles className="size-4 text-cobalt" aria-hidden="true" />
+              Suggested questions — not yet requested by client
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-ink/70">
+              These questions come from the decision library, not from the client&apos;s words. They are not scope
+              until you ask the client and record an answer.
+            </p>
+          </div>
+          <span className="chip">{suggestions.length} left</span>
+        </div>
+        {suggestions.length === 0 ? (
+          <p className="mt-3 text-xs text-ink/70">No template suggestions remain. You dismissed them all.</p>
+        ) : (
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            {suggestions.map((item) => (
+              <li key={item.id} className="rounded-xl border border-ink/10 bg-fog px-3 py-2">
+                <p className="text-xs font-bold">{item.title}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-ink/70">{item.question}</p>
+                <button
+                  type="button"
+                  onClick={() => dismissSuggestion(item.id)}
+                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-ink/60 hover:text-ink"
+                  aria-label={`Dismiss suggestion: ${item.title}`}
+                >
+                  <X className="size-3" aria-hidden="true" />
+                  Dismiss
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <p className="text-xs leading-relaxed text-ink/70">
         Approving promotes the item to agreed scope and writes your name and the time into its history. An inferred item
-        is never counted as agreed scope, even if the wording sounds definite.
+        is never counted as agreed scope, even if the wording sounds definite. A manual exclusion is kept when a later
+        client reply mentions the same topic.
       </p>
     </div>
   );

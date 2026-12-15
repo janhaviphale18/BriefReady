@@ -5,16 +5,17 @@
 ```text
 Browser
   Next.js app (Vercel)
-    /workspace, /briefs, /
+    /, /workspace, /briefs      Round 2 workflow
+    /scope                      Round 3 Scope Reality Engine
     /api/* rewrite
         |
         v
-  Express API (Vercel function)
+  Express API (Vercel function, 120 s)
     /api/health
     /api/analyze
     /api/reply
         |
-        +--> deterministic rules engine (explicit rules mode and tests only)
+        +--> deterministic rules engine (explicit rules mode and tests)
         |
         +--> provider orchestrator
              Gemini primary
@@ -25,7 +26,7 @@ Browser
   Zod validation + quote/hedge/negation checks
 ```
 
-There is no database. The API is stateless. The browser keeps workspace state and saved briefs in local storage with Zustand `persist`.
+The backend is stateless. The browser keeps workspace state, scope projects and saved briefs in IndexedDB. Round 3 extraction is computed in the browser from the API response plus the static decision library; the backend does not build the graph.
 
 ## Repository layout
 
@@ -34,117 +35,158 @@ backend/
   api/index.js              Vercel function entry; imports the built app
   src/app.ts                Express app and middleware
   src/server.ts             Local server entry
-  src/config.ts             Environment schema, provider selection and model mapping
+  src/config.ts             Environment schema and provider selection
   src/routes/               health, analyze, reply
-  src/schemas/              Request contracts
-  src/domain/               Decision catalog, rules engine, samples, text utilities
-  src/llm/                  Gemini/Groq providers, orchestrator, prompts and JSON schema
+  src/schemas/              Request and response contracts
+  src/domain/               Decision catalogue, rules engine, samples, text utilities
+  src/llm/                  Providers, orchestrator, prompts and JSON schema
   src/validators/           Analysis and reply validation
   tests/                    Vitest suites
-  vercel.json               Build, function duration and rewrites
+  vercel.json               Build, 120-second function duration and rewrites
 
 frontend/
   app/page.tsx              Landing
-  app/workspace/page.tsx    Workspace server entry
-  app/briefs/page.tsx       Local saved briefs
-  components/landing/       Animated fork example
-  components/site/          Shared header
-  components/ui/            Buttons, badges, dialogs, feedback, stats
-  components/workspace/     Request panel and the five steps
+  app/workspace/page.tsx    Round 2 workspace
+  app/scope/page.tsx        Round 3 shell
+  app/briefs/page.tsx       Saved briefs
+  components/workspace/     Round 2 steps
+  components/scope/         Seven Round 3 stages, graph, receipt and drift
   lib/types.ts              Shared frontend domain types
-  lib/decisions.ts          Decision metadata and fork templates
-  lib/ranking.ts            Open-decision ranking and fork selection
-  lib/quotes.ts             Quote location, annotation, hedge and negation checks
-  lib/checklist.ts          Checklist and blocker derivation
-  lib/brief.ts              Markdown brief generator
-  lib/ledger.ts             Audit entry constructors
   lib/api.ts                Zod-validated API client
-  lib/store.ts              Workspace state and actions
-  lib/library.ts            Saved-brief library
+  lib/apiSchemas.ts         Response schemas for analysis, reply and health
+  lib/store.ts              Round 2 workspace state
+  lib/scope/
+    constants.ts            Limits and shared constants
+    schema.ts               Zod schemas for every persisted Round 3 record
+    apiTypes.ts             Atomic fact, change and open-item response types
+    model.ts                TypeScript types inferred from the schemas
+    ids.ts                  Content-addressed IDs (FNV-1a 64)
+    quote.ts                Quote location, offsets and verification
+    guards.ts               Hedge, negation and bare-agreement checks
+    graph.ts                Graph invariants and cycle detection
+    graphHealth.ts          Health and evidence counts
+    graphMutations.ts       Approval and status mutations
+    templateGraph.ts        Deterministic template expansion
+    templates.ts            Static 13-decision library (over the line cap by design)
+    build.ts                Analysis response to project graph
+    simulate.ts             Plan A/B construction and choosing a variant
+    changes.ts              Reply verdict application and child refresh
+    proposals.ts            Reply proposal conversion and impact summary
+    baseline.ts             Freeze, snapshot diff and receipt Markdown
+    flows.ts                Network flows into project mutations
+    legacy.ts               Round 2 brief conversion
+    legacySchema.ts         Round 2 saved-brief schema
+    exportImport.ts         Project file validation and file names
+    project.ts              Project factory and naming
+    stages.ts               Stage readiness
+    displayName.ts          Local display-name normalisation
+    store.ts                Zustand store (246 lines)
+    storeTypes.ts           Store interface and initial state
+  lib/storage/
+    db.ts                   Dexie database: projects, meta
+    repository.ts           Project list, read, save, delete
+    stateStorage.ts         Dexie-backed Zustand StateStorage
+    migrate.ts             Lazy, idempotent Round 2 migration
+    keys.ts                 Storage key names
   tests/                    Vitest and Playwright
 ```
 
-## Decision model
+`templates.ts` is the only frontend code file above 250 lines. It is a static decision library, not logic.
+
+## Round 2 decision model
 
 The backend and frontend share the same decision keys:
 
 `booking`, `ordering`, `payment`, `pages`, `launch`, `finishLine`, `content`, `accounts`, `notifications`, `cancellation`, `style`, `hosting`, `updates`.
 
-Each requirement has:
+Each requirement has `status` (Confirmed, Unclear, Missing or Excluded), `value`, `quote`, `source` and `reason`.
 
-- `status`: Confirmed, Unclear, Missing or Excluded.
-- `value`: the wording on the receipt.
-- `quote`: the evidence from the original request or client reply.
-- `source`: request, reply or manual.
-- `reason`: why the label was chosen.
+## Round 3 graph model
 
-Decision priority drives ranking. A decision is open when it is Unclear or Missing. Booking, ordering and cancellation are optional and only appear when the request or reply makes them relevant.
+A project contains:
+
+- `messages`: the original request plus every client reply, with stable IDs and optional sample keys.
+- `nodes`: decisions, deliverables, acceptance tests, assumptions, constraints, exclusions, requirements and questions.
+- `edges`: `depends_on`, `produces`, `requires_test`, `blocks`, `relates_to`, `supersedes` and `requires_approval`.
+- `baselines`: immutable graph snapshots with version, approval record and changelog.
+- `proposals`: pending, accepted, rejected or deferred client changes.
+- `scenarios`: recorded Plan A/B simulations.
+- `admissions`: the audit trail for analysis, replies, approvals, edits, simulations, verdicts and baselines.
+
+A node carries a status (`open`, `proposed`, `stated`, `approved`, `excluded`, `deferred`, `conflicted`), an origin (`client`, `template`, `inferred`, `freelancer`), optional evidence with offsets, an optional decision key and a bounded history.
+
+IDs are content-addressed with FNV-1a 64, so the same request, quote or decision produces the same ID across reloads and imports.
+
+## Storage and migration
+
+Dexie database `briefready`:
+
+- `projects`: one record per project, indexed by `updatedAt` and name.
+- `meta`: small key/value records, including the Zustand persisted slices.
+
+Round 2 keys stay the same. A Zustand `StateStorage` adapter reads and writes them through Dexie. On the first read, `ensureStorageReady()` copies the legacy local-storage blobs into `meta` and converts saved Round 2 briefs into projects. The migration is memoised and idempotent. Legacy blobs are not deleted, so a failure never destroys the original data.
+
+Migrated quotes are marked `unverified` even when the quote can be found again. Offsets are recomputed. Each migrated Confirmed decision gets an approval record, but the UI still shows a visible unverified warning until the user re-checks the quote.
+
+The scope store is `briefready-scope-v1`. It persists the stage, the open project, both drafts and the display name. Project records are also written to the `projects` table so the Projects dialog can list, open and delete them. A save failure is shown as an error; it is never silent.
 
 ## Analysis flow
 
 1. The frontend sends the exact request text to `POST /api/analyze`.
-2. The route checks the request length with Zod.
-3. In AI mode it asks the primary provider (Gemini by default) for structured JSON against a shared JSON schema, validates the shape with Zod, then runs `validateAnalysis`. If Gemini fails, the same system prompt, user prompt, JSON schema and Zod gate are used with Groq.
-4. `validateAnalysis` verifies every quote appears in the request, filters out quotes that do not, and refuses to confirm hedged or negated evidence.
-5. The frontend receives requirements, vague terms, fork cards and the actual `provider`, `model` and `attempts`. It ranks open decisions and selects up to three forks, falling back to deterministic templates when the API did not supply one.
-6. The frontend builds the Markdown brief and checklist locally.
+2. The route checks the request length with Zod (20 to 20,000 characters).
+3. In AI mode it asks the primary provider for structured JSON against a shared JSON schema, validates the shape with Zod, then runs `validateAnalysis`. Gemini and Groq use the same prompts and schema.
+4. `validateAnalysis` verifies every quote appears in the request and refuses to confirm hedged or negated evidence.
+5. In `LLM_MODE=rules`, the deterministic engine answers. The response carries `engine: "rules"`, `provider: "rules"`, `sample` and `saved: false`. A sample is a live rules computation, not a stored result.
+6. The frontend builds the Round 3 graph: decisions from the requirements, quotes located and verified, vague terms as question nodes, template deliverables and acceptance tests, and dependency edges.
+7. Round 3 never self-approves. A Confirmed quote becomes `stated`; Missing and Unclear become `open`; Excluded becomes `excluded`. Only a user action creates `approved`.
 
-In explicit `LLM_MODE=rules`, the three samples can return a saved rule-based result. The response carries `engine: "rules"`, `provider: "rules"` and `saved: true`, and the UI labels it as a saved sample, not a fresh AI call. Normal AI requests never substitute a sample, rules result or cached response.
+Normal AI requests never substitute a sample, rules result or cached response.
 
-## Reply flow
+## Reply and change flow
 
-1. The frontend sends the original request, the client reply and the current requirement summaries to `POST /api/reply`.
+1. The frontend sends the original request, the reply and the current decision summaries to `POST /api/reply`.
 2. A bare affirmation is short-circuited into no proposals with an explanatory notice.
-3. AI proposals are validated against the reply text through the same Gemini-then-Groq path. Rules-mode proposals come from the deterministic engine.
-4. Each proposal contains before/after status and value, the exact quote, a reason, warnings, conflict and prior-rejection flags, and an optional follow-up.
-5. The frontend adds every proposal as pending. Nothing changes until the freelancer approves it.
-6. Approve applies the proposal to the requirement list, writes a ledger verdict and pushes an undo snapshot.
-7. Edit changes the receipt wording while keeping the client quote.
-8. Reject records the verdict and leaves the requirement untouched.
-9. Reading a new reply is blocked while any proposal is pending, so proposals cannot be silently overwritten.
+3. AI proposals are validated against the reply through the same provider path. Rules proposals come from the deterministic engine.
+4. Each proposal contains a before/after status and value, the exact quote, a reason, warnings, conflict and prior-rejection flags, and an optional follow-up.
+5. The frontend converts the proposal into a change record with target node IDs and an impact summary. Everything starts pending.
+6. Accept, reject or defer is recorded with the display name and time. Accept applies the change, locates the new quote, updates node history and expands or removes template work.
+7. Accepting a change to an already approved decision returns it to `stated`; the card warns before the click and the decision needs approval again.
+8. Reading another reply is blocked while a proposal is pending, so proposals cannot be silently overwritten.
 
-Conflicts are not auto-resolved. The UI requires an explicit confirmation before approving a change to a settled decision or a proposal the freelancer rejected earlier.
+## Simulation flow
 
-## Deterministic derivations
+`buildScenario` takes one open decision with a template and builds two plans. Each plan lists deliverables, dependencies, technical decisions, questions, risks, constraints and acceptance tests. `applyVariant` replaces the existing decision node in place, records the chosen plan and proposes its deliverables. It never approves them. No hours, prices or dates are generated.
 
-These run in the browser from the current requirement list:
+## Baseline and drift flow
 
-- **Ranking:** open decisions sort by decision priority, then Unclear before Missing.
-- **Forks:** the top three open decisions use supplied fork cards or deterministic templates.
-- **Checklist:** definitions list a primary decision and true dependencies. Items whose primary decision is Excluded are removed. An item is Ready only when none of its existing, non-excluded dependencies are open.
-- **Blockers:** each open decision is grouped with the checklist items it holds up.
-- **Brief:** Markdown with original request, confirmed scope, unclear wording, missing decisions, excluded scope, deliverables checklist and client questions.
-- **Ledger:** analysis, reply, proposal, verdict and edit entries with timestamps and before/after states.
+`freezeBaseline` snapshots messages, nodes and edges, increments the version, writes an approval record and adds an audit entry. The previous snapshot is the parent; the changelog is the diff against it.
 
-This keeps the expensive output reproducible and editable even if the model changes.
+`diffSnapshots` reports status, wording, evidence, added, removed and relation changes. `driftSinceBaseline` always compares the live project with the latest baseline, not with `updatedAt` and not with any client clock.
 
-## Persistence and state
+The receipt is generated deterministically from the live graph and the latest baseline. It includes agreed scope, open decisions, excluded scope, deliverables, acceptance tests, assumptions, the evidence ledger, the approval record and drift since the baseline.
 
-`lib/store.ts` holds the workspace:
+## Invariants and guards
 
-- Current step and request.
-- Requirements, vague terms, forks and questions.
-- Reply rounds, pending proposals and the ledger.
-- Brief Markdown and edited flag.
-- Engine and notice labels.
-- Draft reply, loading flags, errors and notices.
-- Up to ten undo snapshots for verdicts.
-
-The persisted slice is versioned under `briefready-workspace-v1`. Saved briefs live under `briefready-library-v1`. Both use local storage. Clearing browser data removes them.
-
-Hydration is guarded so server rendering never assumes browser storage. The workspace shows a loading state until Zustand finishes rehydrating.
+- Every edge endpoint must exist; self-relations are rejected.
+- Dependency cycles are detected and reported.
+- Excluded decisions must not produce deliverables.
+- An approved inference is flagged; approving it changes the origin to `freelancer`.
+- A client-origin node needs verified evidence, or the graph health reports it.
+- A decision with empty, "Not decided" or unedited open wording cannot be approved.
+- Approval must go through the approval path; the plain status setter rejects `approved`.
+- A proposal can only be decided once.
+- A reply cannot be read while a proposal is pending.
+- A project import is schema-validated before it can replace the open project.
+- A project save failure is visible to the user.
+- Rules and sample data are labelled at every layer: API notice, shell chip, receipt line and engine label.
 
 ## API contracts
 
 ### `POST /api/analyze`
 
-Request:
-
 ```json
 { "request": "..." }
 ```
-
-Response:
 
 ```json
 {
@@ -153,17 +195,16 @@ Response:
   "model": "gemini-3.5-flash-lite",
   "attempts": 1,
   "saved": false,
+  "sample": false,
   "requirements": [],
   "vagueTerms": [],
   "forks": [],
   "notice": "",
-  "analysedAt": "2026-12-10T10:00:00.000Z"
+  "analysedAt": "2026-12-15T10:00:00.000Z"
 }
 ```
 
 ### `POST /api/reply`
-
-Request:
 
 ```json
 {
@@ -172,8 +213,6 @@ Request:
   "requirements": [{ "decisionKey": "booking", "status": "Unclear", "value": "A booking flow" }]
 }
 ```
-
-Response:
 
 ```json
 {
@@ -184,13 +223,15 @@ Response:
   "saved": false,
   "proposals": [],
   "notice": "",
-  "readAt": "2026-12-10T10:05:00.000Z"
+  "readAt": "2026-12-15T10:05:00.000Z"
 }
 ```
 
 ### `GET /api/health`
 
-Returns `ok`, `aiConfigured`, `mode`, the primary and fallback provider names, each provider's configured state and model names, saved sample count and the current time. Keys are never returned.
+Returns `ok`, `aiConfigured`, `mode`, the primary and fallback providers, each provider's configured state and model names, `extraction`, `capabilities` (analysis, reply, scopeGraph, simulation, drift), the saved sample count and the current time. Keys are never returned.
+
+The API capability flags describe the backend. Round 3 graph, simulation and drift are client-side, so those flags stay false in rules mode even though the frontend still offers them.
 
 Errors use a consistent envelope:
 
@@ -207,18 +248,17 @@ Errors use a consistent envelope:
 ## Failure strategy
 
 - Per-attempt timeout from `AI_TIMEOUT_MS`, default 25 seconds.
-- Attempt plan is capped at three calls. With Gemini and Groq configured: Gemini once, then Groq twice. With one provider: that provider's primary model, then its fallback model twice.
-- Transient 408/425/429/500/502/503/504 responses, timeouts and network failures are retried with bounded exponential backoff, jitter and provider `Retry-After` support. Permanent auth, configuration and schema-compatibility failures move to the next provider instead of retrying forever.
-- AbortSignal cancels the in-flight model call on timeout.
-- Both providers receive the same prompts and provider-facing JSON schema. JSON is parsed and Zod-validated before it can reach the UI.
-- Invalid JSON or a Zod failure is recorded as a failed attempt, never as a success.
+- At most three model calls. With both providers: Gemini once, then Groq twice. With one provider: its primary model, then its fallback model twice.
+- Transient 408/425/429/500/502/503/504 responses, timeouts and network failures retry with bounded exponential backoff, jitter and `Retry-After` support. Permanent auth, configuration and schema failures move to the next provider.
+- AbortSignal cancels the in-flight call on timeout.
+- Invalid JSON or a Zod failure is a failed attempt, never a success.
 - Failed analysis keeps the request text. Failed reply reading keeps the reply text.
-- The frontend API client has a 95-second overall timeout.
-- Normal AI requests never fall back to rules or saved samples. If both providers fail, the API returns `AI_UNAVAILABLE` with `keepText: true`.
+- The frontend API client has a 110-second overall timeout, inside the 120-second function limit.
+- Normal AI requests never fall back to rules or samples. If both providers fail, the API returns `AI_UNAVAILABLE` with `keepText: true`.
 - Error messages never include request text.
-- Server logs contain a request ID, provider, model, attempt, HTTP status, error category, duration, whether content/JSON/Zod succeeded, and a truncated redacted error message. API keys, prompts and client text are never logged.
+- Server logs contain a request ID, provider, model, attempt, status, error category, duration, content/JSON/Zod flags and a truncated redacted message. Keys, prompts and client text are never logged.
 
-On Vercel, use `AI_TIMEOUT_MS=15000` so the three-attempt cap fits inside the 60-second function limit configured in `backend/vercel.json`.
+On Vercel, set `AI_TIMEOUT_MS=15000` so the three-attempt cap fits inside the 120-second limit in `backend/vercel.json`.
 
 ## Security and privacy
 
@@ -226,24 +266,25 @@ On Vercel, use `AI_TIMEOUT_MS=15000` so the three-attempt cap fits inside the 60
 - JSON bodies are limited to 32 KB.
 - `express-rate-limit` allows 20 checks per 15 minutes per browser by default.
 - No API key is exposed to the browser.
-- The frontend calls same-origin `/api/*` and Next rewrites to the backend.
+- The frontend calls same-origin `/api/*`; Next rewrites to the backend.
 - No request or reply text is written to logs or a database.
 - The input carries the required privacy warning.
-- The app sends English text to Google Gemini, or to Groq when Gemini fails, only when the user presses a check or read action. No provider key reaches the browser.
+- Client text is untrusted data in every prompt. Quotes must exist in the source.
+- Stored project files are validated before import. There is no server-side store to attack.
 
 ## Testing
 
-- Backend Vitest covers rules analysis, reply reading, validators, text utilities, route contracts, provider success/fallback/failure, invalid JSON, Zod rejection, timeouts, rate limiting, missing configuration, provider metadata and the no-mock failure path.
-- Mocked provider tests are unit/integration tests; they do not prove a live external API call.
-- Frontend Vitest covers ranking, forks, checklist dependencies and blockers, brief Markdown, quote location and annotation, ledger entries, provider labels, API response schemas and workspace store guards/verdicts.
-- Playwright runs the restaurant demo through analysis, immediate receipt access, reply verdicts, receipt verification and saving.
-- Typecheck and production build run for both projects.
+- Backend Vitest: rules analysis, reply reading, validators, text utilities, route contracts, provider success/fallback/failure, invalid JSON, Zod rejection, timeouts, rate limiting, missing configuration and the no-mock failure path.
+- Frontend Vitest: quote location and verification, hedge and negation guards, graph invariants and cycles, template expansion, plan diffs, approval guards, proposal verdicts, baseline freeze and drift, receipt Markdown, export/import, legacy conversion, migration, API contracts, Round 2 store guards and Round 3 store actions.
+- Playwright: the Round 2 restaurant journey and the full Round 3 journey through paste, label, graph, simulate, reply, accept, baseline, drift and an axe serious/critical check.
+- Mocked provider tests are unit/integration tests. They do not prove a live external API call.
+- Typecheck, lint, the comment gate and the production build run for both projects.
 
 ## Deployment
 
 Two Vercel projects share one repository:
 
-1. `backend` root: Vercel builds with `npm run build`, runs `api/index.js`, and rewrites all paths to the Express app. The function has a 60-second limit.
-2. `frontend` root: Next.js builds the app. `BACKEND_URL` points at the backend deployment. Next rewrites `/api/*` to that URL.
+1. `backend` root: framework **Other**, builds with `npm run build`, runs `api/index.js`, 120-second function.
+2. `frontend` root: Next.js build. `BACKEND_URL` points at the backend deployment. Next rewrites `/api/*` to that URL.
 
-The exact click-by-click deployment steps, including environment variables and deployment protection, are in the root README.
+The exact click-by-click steps, environment variables, protection settings and verification checklist are in [deployment.md](deployment.md).

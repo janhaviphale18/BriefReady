@@ -75,13 +75,13 @@ export function RequestPanel({
           disabled={analysing}
         />
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span id="request-counter" className={remaining < 200 ? "font-semibold text-unclear" : "text-ink/55"}>
+          <span id="request-counter" className={remaining < 200 ? "font-semibold text-unclear" : "text-ink/70"}>
             {request.length} / 4000 characters
           </span>
           {tooShort && request.length > 0 && <span className="text-missing">At least 20 characters</span>}
         </div>
         <div className="rounded-xl border border-ink/10 bg-fog p-3">
-          <p className="flex items-start gap-2 text-[11px] leading-relaxed text-ink/60" id="request-privacy">
+          <p className="flex items-start gap-2 text-[11px] leading-relaxed text-ink/70" id="request-privacy">
             <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             Your text is sent to Google Gemini or Groq only when you press check. Don&apos;t paste confidential or personal details.
           </p>
@@ -104,7 +104,7 @@ export function RequestPanel({
             </>
           )}
         </button>
-        <p className="text-center text-[11px] text-ink/45">
+        <p className="text-center text-[11px] text-ink/70">
           AI proposes. Code checks every quote. You approve every change.
         </p>
       </section>
@@ -177,7 +177,7 @@ export function RequestPanel({
           })}
         </p>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-ink/55">
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-ink/70">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-5 rounded-[2px] bg-cobalt/20" aria-hidden="true" />
           Exact quote
@@ -195,7 +195,7 @@ export function RequestPanel({
       </div>
       {vagueTerms.length > 0 && (
         <div className="mt-3 border-t border-dashed border-ink/15 pt-3">
-          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/45">Words doing too much work</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/70">Words doing too much work</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {vagueTerms.map((term) => (
               <button

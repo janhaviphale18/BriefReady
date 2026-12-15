@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { ForkSplit } from "@/components/landing/ForkSplit";
+import { ScopeSection } from "@/components/landing/ScopeSection";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import type { Status } from "@/lib/types";
 
@@ -76,7 +77,7 @@ export default function HomePage() {
   return (
     <div className="min-h-screen">
       <SiteHeader>
-        <Link href="/briefs" className="hidden text-xs font-semibold text-ink/60 hover:text-ink sm:inline-flex">
+        <Link href="/briefs" className="hidden text-xs font-semibold text-ink/70 hover:text-ink sm:inline-flex">
           My briefs
         </Link>
         <Link href="/workspace" className="btn-primary px-4 py-2 text-xs">
@@ -111,7 +112,13 @@ export default function HomePage() {
                   Try the restaurant sample
                 </Link>
               </div>
-              <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink/50">
+              <p className="mt-3 text-xs font-semibold text-ink/70">
+                <Link href="/scope" className="underline decoration-cobalt/40 underline-offset-4 hover:text-cobalt">
+                  Or open the Round 3 Scope Reality Engine
+                </Link>{" "}
+                for the project graph, parallel builds and drift radar.
+              </p>
+              <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink/70">
                 <ShieldCheck className="mt-0.5 size-4 shrink-0 text-confirmed" aria-hidden="true" />
                 No account. Saved in this browser. AI proposes; code checks every quote; you approve every change.
               </p>
@@ -125,7 +132,7 @@ export default function HomePage() {
                     <dt className="sr-only">{label}</dt>
                     <dd>
                       <span className="font-display text-2xl font-extrabold tracking-[-0.04em]">{value}</span>
-                      <span className="ml-1 text-[11px] font-bold uppercase tracking-[0.12em] text-ink/45">{label}</span>
+                      <span className="ml-1 text-[11px] font-bold uppercase tracking-[0.12em] text-ink/70">{label}</span>
                     </dd>
                   </div>
                 ))}
@@ -155,10 +162,10 @@ export default function HomePage() {
                     <span className="grid size-10 place-items-center rounded-xl bg-cobalt/10 text-cobalt">
                       <Icon className="size-5" aria-hidden="true" />
                     </span>
-                    <span className="font-display text-3xl font-extrabold text-ink/10">0{index + 1}</span>
+                    <span className="font-display text-3xl font-extrabold text-ink/70">0{index + 1}</span>
                   </div>
                   <h3 className="mt-3 text-xl font-extrabold leading-tight">{promise.title}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-ink/60">{promise.body}</p>
+                  <p className="mt-1.5 text-sm leading-relaxed text-ink/70">{promise.body}</p>
                 </article>
               );
             })}
@@ -188,18 +195,20 @@ export default function HomePage() {
                       <span className="grid size-9 place-items-center rounded-lg bg-ink text-white">
                         <Icon className="size-5" aria-hidden="true" />
                       </span>
-                      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink/35">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink/70">
                         {index + 1} / 5
                       </span>
                     </div>
                     <h3 className="mt-3 text-lg font-extrabold">{step.title}</h3>
-                    <p className="mt-1 text-xs leading-relaxed text-ink/60">{step.body}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-ink/70">{step.body}</p>
                   </li>
                 );
               })}
             </ol>
           </div>
         </section>
+
+        <ScopeSection />
 
         <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:py-16" aria-labelledby="demo-heading">
           <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
@@ -224,7 +233,7 @@ export default function HomePage() {
             </div>
             <div className="rounded-2xl border border-ink/10 bg-white p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink/45">Example outcomes</p>
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink/70">Example outcomes</p>
                 <span className="chip">Restaurant sample</span>
               </div>
               <ul className="mt-3 space-y-2">
@@ -235,13 +244,13 @@ export default function HomePage() {
                   >
                     <div>
                       <p className="text-sm font-semibold">{outcome.title}</p>
-                      <p className="text-[11px] text-ink/45">{outcome.note}</p>
+                      <p className="text-[11px] text-ink/70">{outcome.note}</p>
                     </div>
                     <StatusBadge status={outcome.status} />
                   </li>
                 ))}
               </ul>
-              <p className="mt-3 text-[11px] leading-relaxed text-ink/45">
+              <p className="mt-3 text-[11px] leading-relaxed text-ink/70">
                 The sample has a clearly labelled saved result. Other requests are checked live by Gemini, with Groq as
                 the fallback, or by the labelled rules engine when no AI provider is configured.
               </p>
@@ -252,7 +261,7 @@ export default function HomePage() {
         <section className="border-t border-ink/10 bg-ink text-white">
           <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-5 px-4 py-10 sm:px-6 md:flex-row md:items-center">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/45">Before the build</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/70">Before the build</p>
               <h2 className="mt-2 max-w-xl text-3xl font-extrabold tracking-[-0.04em] sm:text-4xl">
                 Find the undecided thing while it is still cheap to change.
               </h2>
@@ -274,7 +283,7 @@ export default function HomePage() {
       </main>
 
       <footer className="border-t border-ink/10 bg-mist">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 text-xs text-ink/50 sm:px-6 md:flex-row md:items-center md:justify-between">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 text-xs text-ink/70 sm:px-6 md:flex-row md:items-center md:justify-between">
           <p>
             <strong className="text-ink">BriefReady</strong> · A scope receipt for freelance web work. Not a contract.
           </p>

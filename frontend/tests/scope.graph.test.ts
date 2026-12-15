@@ -191,6 +191,48 @@ describe("graph mutations", () => {
     expect(approveNode(approved.graph, "a", "Asha", at, "").error).toBe("That node is already approved.");
   });
 
+  it("refuses to approve a decision that has no agreed answer yet", () => {
+    const graph: ScopeGraph = {
+      messages: [],
+      nodes: [node({ id: "a", type: "decision", title: "Payment", detail: "Not decided" })],
+      edges: [],
+    };
+    const blocked = approveNode(graph, "a", "Asha", at, "");
+    expect(blocked.error).toContain("Record the agreed answer");
+    expect(blocked.graph.nodes[0]?.status).not.toBe("approved");
+  });
+
+  it("refuses to approve an open decision until its wording is edited", () => {
+    const graph: ScopeGraph = {
+      messages: [],
+      nodes: [
+        node({
+          id: "a",
+          type: "decision",
+          title: "Booking",
+          detail: "A booking flow, enquiry or live slots",
+          status: "open",
+        }),
+      ],
+      edges: [],
+    };
+    const blocked = approveNode(graph, "a", "Asha", at, "");
+    expect(blocked.error).toContain("Record the agreed answer");
+    const answered: ScopeGraph = {
+      ...graph,
+      nodes: graph.nodes.map((item) =>
+        item.id === "a"
+          ? {
+              ...item,
+              detail: "Enquiry form, confirmed by phone",
+              history: [{ at, action: "edited" as const, note: "Agreed on the call", fromStatus: null, toStatus: null }],
+            }
+          : item,
+      ),
+    };
+    expect(approveNode(answered, "a", "Asha", at, "").error).toBeNull();
+  });
+
   it("refuses to approve through the plain status setter", () => {
     const graph: ScopeGraph = {
       messages: [],

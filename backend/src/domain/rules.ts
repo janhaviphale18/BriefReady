@@ -1,32 +1,20 @@
-import type { DecisionKey, ForkCard, Proposal, Requirement, VagueTerm } from "../types.js";
+import type {
+  DecisionKey,
+  ForkCard,
+  OpenItem,
+  Proposal,
+  Requirement,
+  ScopeChange,
+  ScopeFact,
+  VagueTerm,
+} from "../types.js";
 import type { ReplyRequest } from "../schemas/index.js";
 import { decisions, decisionByKey, optionalRelevance } from "./decisions.js";
 import { templateForks } from "./forks.js";
-import {
-  hasHedge,
-  hasNegation,
-  locateQuote,
-  normalizeQuote,
-  splitSentences,
-  slug,
-} from "./text.js";
+import { extractFacts } from "./extractFacts.js";
+import { reconcileReply, scopeChangeFromProposal } from "./replyReconcile.js";
+import { normalizeQuote, slug } from "./text.js";
 import { buildProposal } from "../validators/proposal.js";
-
-const decisive: Record<DecisionKey, RegExp> = {
-  booking: /\b(time slot|choose a (time|slot)|pick a (time|slot)|availability|calendar|enquiry form|request form|see available)\b/i,
-  ordering: /\b(order online|online order|ordering|delivery|takeaway|take-away|pickup|checkout|basket|cart)\b/i,
-  payment: /\b(pay online|online payment|payment integration|payment gateway|deposit|checkout|stripe|razorpay|upi|pay by card)\b/i,
-  pages: /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+pages?\b|\bhomepage\b|\bsitemap\b/i,
-  launch: /\b\d{1,2}(st|nd|rd|th)?\s+(january|february|march|april|may|june|july|august|september|october|november|december)\b|\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(st|nd|rd|th)?\b|\b\d{4}-\d{2}-\d{2}\b/i,
-  finishLine: /\b(done when|finished when|complete when|acceptance checklist|sign off|sign-off|handover|ready when)\b/i,
-  content: /\b(we|i)(?:'ll| will| can| shall| are going to)? (provide|supply|send|share|write|prepare)\b|\bcontent is ready\b|\bphotos are ready\b|\bmenu is ready\b/i,
-  accounts: /\b(login|log in|sign in|sign up|account|register|profile)\b/i,
-  notifications: /\b(send (an? )?(email|message|confirmation|reminder)|email confirmation|confirmation email|sms|whatsapp|notification)\b/i,
-  cancellation: /\b(cancel|cancellation|reschedule|refund)\b/i,
-  style: /\b(reference|like https?:|figma|brand guide|colour palette|color palette|logo and colours|logo and colors)\b/i,
-  hosting: /\b(hosting|host (it|the site)|domain|server|vercel|netlify|godaddy|dns)\b/i,
-  updates: /\b(update|updates|maintenance|edit the site|edit content|cms|wordpress)\b/i,
-};
 
 const providerPattern =
   /\b(we|i)(?:'ll| will| can| shall| are going to)? (provide|supply|send|share|write|prepare)\b/i;
@@ -47,32 +35,6 @@ const vaguePatterns: Array<{ phrase: RegExp; explanation: string; decisionKey?: 
   { phrase: /\ba few\b/i, explanation: "A quantity without a number. Ask for the exact count." },
   { phrase: /\bquick(ly)?\b/i, explanation: "A pace, not a date. Agree a real deadline.", decisionKey: "launch" },
 ];
-
-function pickSentence(text: string, key: DecisionKey): string | null {
-  const decision = decisionByKey.get(key);
-  if (!decision) return null;
-  const sentences = splitSentences(text);
-  let best: { sentence: string; score: number } | null = null;
-  for (const sentence of sentences) {
-    if (!decision.trigger.test(sentence)) continue;
-    const score =
-      (decisive[key].test(sentence) ? 6 : 0) +
-      (hasNegation(sentence) ? 3 : 0) +
-      (hasHedge(sentence) ? 2 : 0);
-    if (!best || score > best.score) {
-      best = { sentence, score };
-    }
-  }
-  return best?.sentence ?? null;
-}
-
-function statusFor(key: DecisionKey, quote: string, stripRejection: boolean): Requirement["status"] {
-  const normalized = stripRejection ? quote.replace(/^\s*no\s*[,;:]\s*/i, "") : quote;
-  if (hasHedge(normalized)) return "Unclear";
-  if (hasNegation(normalized)) return "Excluded";
-  if (decisive[key].test(normalized)) return "Confirmed";
-  return "Unclear";
-}
 
 function hedgeWord(quote: string): string | null {
   const match = quote.match(
@@ -98,15 +60,17 @@ function launchValue(quote: string): string {
     /\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2}(?:st|nd|rd|th)?)\b/i,
   );
   if (monthFirst?.[1] && monthFirst[2]) return `Launch by ${monthFirst[2]} ${monthName(monthFirst[1])}`;
+  const monthOnly = quote.match(
+    /\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/i,
+  );
+  if (monthOnly?.[1]) return `Launch in ${monthName(monthOnly[1])}`;
   const iso = quote.match(/\b(\d{4}-\d{2}-\d{2})\b/);
   if (iso?.[1]) return `Launch by ${iso[1]}`;
   return "A launch date";
 }
 
 function pageValue(quote: string): string {
-  const match = quote.match(
-    /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+pages?\b/i,
-  );
+  const match = quote.match(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+pages?\b/i);
   if (!match?.[1]) return "A set of pages";
   return `${titleCaseWord(match[1])} pages`;
 }
@@ -214,24 +178,41 @@ function requirementFrom(
   };
 }
 
-function relevantKeys(text: string): DecisionKey[] {
-  return decisions
-    .filter((decision) => !decision.optional || optionalRelevance(text, decision.key))
-    .map((decision) => decision.key);
+const statusRank: Record<Requirement["status"], number> = {
+  Confirmed: 3,
+  Unclear: 2,
+  Excluded: 1,
+  Missing: 0,
+};
+
+export function requirementsFromFacts(facts: ScopeFact[], text: string): Requirement[] {
+  const requirements: Requirement[] = [];
+  for (const decision of decisions) {
+    if (decision.optional && !optionalRelevance(text, decision.key)) continue;
+    const group = facts.filter((fact) => fact.decisionKey === decision.key);
+    const usable = group.filter((fact) => fact.status !== "Missing");
+    if (usable.length === 0) {
+      requirements.push(requirementFrom(decision.key, "", "Missing", "request"));
+      continue;
+    }
+    const chosen = [...usable].sort((left, right) => statusRank[right.status] - statusRank[left.status])[0];
+    if (!chosen) {
+      requirements.push(requirementFrom(decision.key, "", "Missing", "request"));
+      continue;
+    }
+    requirements.push(requirementFrom(decision.key, chosen.quote, chosen.status, "request"));
+  }
+  return requirements;
 }
 
 export function analyseRules(text: string): {
   requirements: Requirement[];
   vagueTerms: VagueTerm[];
   forks: ForkCard[];
+  facts: ScopeFact[];
 } {
-  const keys = relevantKeys(text);
-  const requirements = keys.map((key) => {
-    const sentence = pickSentence(text, key);
-    if (!sentence) return requirementFrom(key, "", "Missing", "request");
-    const status = statusFor(key, sentence, false);
-    return requirementFrom(key, sentence, status, "request");
-  });
+  const facts = extractFacts(text);
+  const requirements = requirementsFromFacts(facts, text);
   const openKeys = requirements
     .filter((requirement) => requirement.status === "Unclear" || requirement.status === "Missing")
     .map((requirement) => requirement.decisionKey);
@@ -239,6 +220,7 @@ export function analyseRules(text: string): {
     requirements,
     vagueTerms: detectVagueTerms(text),
     forks: templateForks(openKeys),
+    facts,
   };
 }
 
@@ -260,49 +242,104 @@ export function detectVagueTerms(text: string): VagueTerm[] {
   return terms;
 }
 
-export function readReplyRules(reply: string, current: ReplyRequest["requirements"]): Proposal[] {
-  const context = new Map(current.map((requirement) => [requirement.decisionKey, requirement]));
-  const proposals: Proposal[] = [];
-  const rejectedPrior = /^\s*no\b/i.test(reply);
-  const createdKeys = new Set<DecisionKey>();
-  for (const decision of decisions) {
-    if (decision.optional && !optionalRelevance(reply, decision.key)) continue;
-    const sentence = pickSentence(reply, decision.key);
-    if (!sentence || createdKeys.has(decision.key)) continue;
-    const located = locateQuote(reply, sentence);
-    if (!located) continue;
-    const status = statusFor(decision.key, sentence, true);
-    const before = context.get(decision.key);
-    const beforeStatus = before?.status ?? "Missing";
-    const beforeValue = before?.status === "Missing" || !before ? "Not decided" : before.value;
-    const afterValue = valueForDecision(decision.key, sentence, status);
-    const proposal = buildProposal({
-      decisionKey: decision.key,
-      title: decision.title,
-      before: { status: beforeStatus, value: beforeValue },
-      afterStatus: status,
-      afterValue,
-      quote: located.text,
-      reason:
-        status === "Confirmed"
-          ? "The client's reply states this directly."
-          : status === "Excluded"
-            ? "The reply explicitly rules this out."
-            : "The reply is hedged or incomplete.",
-      rejectedPrior,
-      source: "rules",
-    });
-    const followUp =
-      status === "Unclear"
-        ? before?.status === "Confirmed"
-          ? null
-          : decision.question
-        : null;
-    proposals.push({ ...proposal, followUp });
-    createdKeys.add(decision.key);
+function legacyKeyForAtomic(key: string): DecisionKey | null {
+  if (decisionByKey.has(key as DecisionKey)) return key as DecisionKey;
+  switch (key) {
+    case "onlinePayment":
+    case "paymentMethod":
+      return "payment";
+    case "writtenContent":
+      return "content";
+    case "admin":
+    case "maintenance":
+      return "updates";
+    case "delivery":
+      return "ordering";
+    case "domain":
+      return "hosting";
+    default:
+      return null;
   }
-  return proposals;
 }
+
+export interface ReplyDetails {
+  facts: ScopeFact[];
+  scopeChanges: ScopeChange[];
+  openItems: OpenItem[];
+  proposals: Proposal[];
+}
+
+function contextFactKeys(values: Array<string | { key: string }> | undefined): string[] {
+  return (values ?? []).map((value) => (typeof value === "string" ? value : value.key));
+}
+
+export function readReplyDetails(
+  reply: string,
+  current: ReplyRequest["requirements"],
+  context?: ReplyRequest["context"],
+): ReplyDetails {
+  const contextFacts: ScopeFact[] = (context?.facts ?? []).map((fact) => ({
+    id: fact.key,
+    key: fact.key,
+    decisionKey: fact.decisionKey ?? fact.key,
+    title: fact.title ?? fact.key,
+    value: fact.value,
+    status: fact.status,
+    quote: fact.quote ?? "",
+    start: fact.start ?? 0,
+    end: fact.end ?? 0,
+    reason: fact.reason ?? "",
+    source: "request" as const,
+  }));
+  const before = {
+    facts: contextFacts,
+    requirements: current,
+    exclusions: contextFactKeys(context?.exclusions),
+    deferred: contextFactKeys(context?.deferred),
+  };
+  const reconciled = reconcileReply(reply, before, "rules");
+  const currentByKey = new Map(current.map((item) => [item.decisionKey, item]));
+  const proposals: Proposal[] = [];
+  const usedLegacy = new Set<DecisionKey>();
+  for (const change of reconciled.scopeChanges) {
+    const legacyKey = legacyKeyForAtomic(change.key);
+    if (!legacyKey || usedLegacy.has(legacyKey)) continue;
+    const decision = decisionByKey.get(legacyKey);
+    if (!decision) continue;
+    const prior = currentByKey.get(legacyKey);
+    const beforeStatus = change.before.status === "Missing" ? (prior?.status ?? "Missing") : change.before.status;
+    const beforeValue = change.before.status === "Missing" ? (prior?.value ?? "Not decided") : change.before.value;
+    const afterValue = valueForDecision(legacyKey, change.quote, change.after.status);
+    proposals.push(
+      buildProposal({
+        decisionKey: legacyKey,
+        title: decision.title,
+        before: { status: beforeStatus, value: beforeValue },
+        afterStatus: change.after.status,
+        afterValue,
+        quote: change.quote,
+        reason:
+          change.after.status === "Confirmed"
+            ? "The client's reply states this directly."
+            : change.after.status === "Excluded"
+              ? "The reply explicitly rules this out."
+              : "The reply is hedged or incomplete.",
+        rejectedPrior: change.rejectedPrior,
+        source: "rules",
+      }),
+    );
+    usedLegacy.add(legacyKey);
+    if (proposals.length >= 8) break;
+  }
+  const facts = extractFacts(reply, { defaults: false });
+  return { facts, scopeChanges: reconciled.scopeChanges, openItems: reconciled.openItems, proposals };
+}
+
+export function readReplyRules(reply: string, current: ReplyRequest["requirements"]): Proposal[] {
+  return readReplyDetails(reply, current).proposals;
+}
+
+export { scopeChangeFromProposal };
 
 export function analysisNotice(sample: boolean, aiConfigured: boolean): string {
   if (sample) {
@@ -318,5 +355,3 @@ export function replyNotice(proposals: Proposal[]): string {
   if (proposals.length > 0) return "";
   return "No decision found. A bare yes changes nothing, so ask the client to state the outcome in a full sentence.";
 }
-
-

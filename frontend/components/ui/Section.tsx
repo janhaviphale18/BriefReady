@@ -39,7 +39,7 @@ export function Stat({
   return (
     <div className="rounded-xl border border-ink/10 bg-white px-3.5 py-3">
       <p className={`font-display text-2xl font-extrabold tracking-[-0.04em] ${tones[tone]}`}>{value}</p>
-      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/50">{label}</p>
+      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/70">{label}</p>
     </div>
   );
 }

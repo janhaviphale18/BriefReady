@@ -57,7 +57,7 @@ function SaveBriefForm({ onOpenChange }: Pick<SaveBriefDialogProps, "onOpenChang
           autoFocus
         />
       </label>
-      <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink/55">
+      <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink/70">
         <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
         Clearing this browser removes local briefs. Download the Markdown file if you need a copy elsewhere.
       </p>

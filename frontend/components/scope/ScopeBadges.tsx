@@ -9,7 +9,7 @@ export const scopeStatusMeta: Record<
   open: { label: "Open", className: "border-unclear/25 bg-unclear/8 text-unclear", icon: CircleAlert },
   proposed: { label: "Proposed", className: "border-cobalt/25 bg-cobalt/8 text-cobalt", icon: CircleDashed },
   approved: { label: "Approved", className: "border-confirmed/30 bg-confirmed/10 text-confirmed", icon: CheckCircle2 },
-  excluded: { label: "Excluded", className: "border-ink/20 bg-ink/5 text-ink/65", icon: Ban },
+  excluded: { label: "Excluded", className: "border-ink/20 bg-ink/5 text-ink/70", icon: Ban },
   deferred: { label: "Deferred", className: "border-unclear/20 bg-white text-unclear", icon: CircleDashed },
   conflicted: { label: "Conflicted", className: "border-missing/30 bg-missing/8 text-missing", icon: CircleAlert },
 };
@@ -18,7 +18,7 @@ export const originMeta: Record<NodeOrigin, { label: string; className: string; 
   client: { label: "Client wording", className: "border-confirmed/25 bg-white text-confirmed", icon: Quote },
   inferred: { label: "Inferred", className: "border-unclear/25 bg-white text-unclear", icon: Sparkles },
   freelancer: { label: "Your decision", className: "border-cobalt/25 bg-white text-cobalt", icon: Flag },
-  template: { label: "Template", className: "border-ink/15 bg-white text-ink/55", icon: CircleDashed },
+  template: { label: "Template", className: "border-ink/15 bg-white text-ink/70", icon: CircleDashed },
 };
 
 export const typeLabels: Record<NodeType, string> = {
@@ -65,7 +65,7 @@ export function EvidenceBadge({ status }: { status: "verified" | "unverified" | 
       ? { label: "Quote verified", className: "border-confirmed/25 bg-confirmed/8 text-confirmed" }
       : status === "unverified"
         ? { label: "Quote unverified", className: "border-missing/25 bg-missing/8 text-missing" }
-        : { label: "No quote", className: "border-ink/20 bg-ink/5 text-ink/55" };
+        : { label: "No quote", className: "border-ink/20 bg-ink/5 text-ink/70" };
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${meta.className}`}>
       <Quote className="size-3.5" aria-hidden="true" />

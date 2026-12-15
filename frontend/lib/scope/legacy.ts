@@ -164,6 +164,7 @@ export function convertLegacyBrief(brief: LegacySavedBrief, actor = "This browse
     proposals: [],
     scenarios: [],
     admissions,
+    openItems: [],
   };
 }
 

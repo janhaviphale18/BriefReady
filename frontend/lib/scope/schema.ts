@@ -101,6 +101,7 @@ export const changeSchema = z.object({
   proposedType: z.enum(nodeTypes).nullable(),
   proposedTitle: z.string().max(160).nullable(),
   proposedStatus: z.enum(nodeStatuses).nullable(),
+  proposedKey: z.string().max(60).nullable().optional(),
 });
 
 export const impactSchema = z.object({
@@ -173,6 +174,16 @@ export const admissionSchema = z.object({
   actor: z.string().max(80),
 });
 
+export const openItemSchema = z.object({
+  key: z.string().min(1).max(60),
+  decisionKey: z.string().min(1).max(60),
+  title: z.string().max(160),
+  kind: z.enum(["open", "missing", "deferred", "exclusion_conflict"]),
+  status: z.enum(["Confirmed", "Unclear", "Missing", "Excluded"]),
+  quote: z.string().max(1200),
+  reason: z.string().max(400),
+});
+
 export const projectSchema = z.object({
   schemaVersion: z.literal(1),
   id: z.string().min(1),
@@ -188,6 +199,7 @@ export const projectSchema = z.object({
   proposals: z.array(changeProposalSchema),
   scenarios: z.array(scenarioSchema),
   admissions: z.array(admissionSchema),
+  openItems: z.array(openItemSchema).max(60).default([]),
 });
 
 export type Evidence = z.infer<typeof evidenceSchema>;
@@ -205,4 +217,5 @@ export type Plan = z.infer<typeof planSchema>;
 export type ScenarioDiff = z.infer<typeof scenarioDiffSchema>;
 export type Scenario = z.infer<typeof scenarioSchema>;
 export type Admission = z.infer<typeof admissionSchema>;
+export type OpenItem = z.infer<typeof openItemSchema>;
 export type Project = z.infer<typeof projectSchema>;

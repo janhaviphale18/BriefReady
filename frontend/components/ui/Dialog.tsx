@@ -31,7 +31,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
               )}
             </div>
             <DialogPrimitive.Close
-              className="rounded-full p-2 text-ink/60 transition hover:bg-ink/5 hover:text-ink"
+              className="rounded-full p-2 text-ink/70 transition hover:bg-ink/5 hover:text-ink"
               aria-label="Close dialog"
             >
               <X className="size-4" aria-hidden="true" />

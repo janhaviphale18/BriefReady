@@ -162,7 +162,7 @@ export const forkTemplates: Record<DecisionKey, [ForkOption, ForkOption]> = {
     option("b", "Delivery orders", "Customers order for delivery and enter an address.", [
       { type: "gallery", label: "Menu", items: ["Flat white", "Croissant", "Lunch bowl"] },
       { type: "field", label: "Delivery address" },
-      { type: "price", label: "Delivery fee £3.50" },
+      { type: "price", label: "Delivery fee at checkout" },
       { type: "button", label: "Place order" },
     ], "High: delivery zones, fees, address checks and failed deliveries."),
   ],
@@ -173,7 +173,7 @@ export const forkTemplates: Record<DecisionKey, [ForkOption, ForkOption]> = {
       { type: "note", label: "Payment arranged directly" },
     ], "Low: no payment provider, no card data, no refund flow."),
     option("b", "Pay online", "Customers pay a deposit or the full amount on the site.", [
-      { type: "price", label: "Deposit £10" },
+      { type: "price", label: "Deposit at checkout" },
       { type: "field", label: "Card details" },
       { type: "button", label: "Pay now" },
       { type: "note", label: "Refunds need a written policy" },
@@ -223,7 +223,7 @@ export const forkTemplates: Record<DecisionKey, [ForkOption, ForkOption]> = {
     ], "Low: the freelancer places content, but waits for it."),
     option("b", "Freelancer writes", "The freelancer writes copy and sources suitable photos.", [
       { type: "gallery", label: "Draft content", items: ["Home copy", "Menu copy", "Photo set"] },
-      { type: "price", label: "Copywriting from £250" },
+      { type: "price", label: "Copywriting quoted separately" },
       { type: "button", label: "Approve copy" },
     ], "High: interviews, drafts, photo licensing and two review rounds."),
   ],
@@ -283,14 +283,14 @@ export const forkTemplates: Record<DecisionKey, [ForkOption, ForkOption]> = {
     ], "Medium: access, DNS and an unfamiliar hosting setup."),
     option("b", "New managed host", "The site moves to a managed host chosen for this build.", [
       { type: "note", label: "New hosting account" },
-      { type: "price", label: "Hosting from £15/month" },
+      { type: "price", label: "Monthly hosting cost" },
       { type: "button", label: "Set up hosting" },
     ], "Medium: a new account, DNS migration and a small monthly cost."),
   ],
   updates: [
     option("a", "Freelancer updates", "The freelancer makes changes on request after launch.", [
       { type: "note", label: "Email change requests" },
-      { type: "price", label: "Updates from £40/hour" },
+      { type: "price", label: "Updates billed hourly" },
       { type: "button", label: "Request a change" },
     ], "Low: no editing interface, but the client depends on you."),
     option("b", "Client edits", "The client edits pages through a content management system.", [

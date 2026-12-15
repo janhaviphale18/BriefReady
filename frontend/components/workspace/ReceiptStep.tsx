@@ -43,7 +43,7 @@ function RequirementLine({ requirement }: { requirement: Requirement }) {
         <StatusBadge status={requirement.status} />
       </div>
       {requirement.quote && (
-        <p className="mt-1.5 flex items-start gap-1.5 text-[11px] leading-relaxed text-ink/55">
+        <p className="mt-1.5 flex items-start gap-1.5 text-[11px] leading-relaxed text-ink/70">
           <Quote className="mt-0.5 size-3 shrink-0 text-cobalt" aria-hidden="true" />
           <span>“{requirement.quote}”</span>
         </p>
@@ -57,10 +57,10 @@ function LedgerLine({ entry }: { entry: LedgerEntry }) {
     <li className="print-break border-b border-dashed border-ink/15 py-2 last:border-0">
       <div className="flex flex-wrap items-start justify-between gap-1.5">
         <p className="text-xs font-bold">{entry.title}</p>
-        <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink/40">{formatDateTime(entry.at)}</span>
+        <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink/70">{formatDateTime(entry.at)}</span>
       </div>
-      <p className="mt-0.5 text-[11px] leading-relaxed text-ink/60">{entry.detail}</p>
-      {entry.quote && <p className="mt-0.5 text-[11px] italic text-ink/45">“{entry.quote}”</p>}
+      <p className="mt-0.5 text-[11px] leading-relaxed text-ink/70">{entry.detail}</p>
+      {entry.quote && <p className="mt-0.5 text-[11px] italic text-ink/70">“{entry.quote}”</p>}
     </li>
   );
 }
@@ -114,7 +114,7 @@ export function ReceiptStep({ onSave }: { onSave: () => void }) {
       <div className="rounded-2xl border border-dashed border-ink/20 bg-white p-8 text-center">
         <FileText className="mx-auto size-8 text-ink/30" aria-hidden="true" />
         <h2 className="mt-3 font-display text-2xl font-extrabold">No receipt yet.</h2>
-        <p className="mt-1 text-sm text-ink/55">Check a request first, then label at least one decision.</p>
+        <p className="mt-1 text-sm text-ink/70">Check a request first, then label at least one decision.</p>
         <Button className="mt-4" onClick={() => setStep(0)}>
           Start with a request
         </Button>
@@ -169,10 +169,10 @@ export function ReceiptStep({ onSave }: { onSave: () => void }) {
 
       <article className="receipt-paper receipt-teeth print-area overflow-hidden rounded-t-2xl px-5 pb-12 pt-6 sm:px-7">
         <header className="border-b-2 border-dashed border-ink/25 pb-4 text-center">
-          <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-ink/45">BriefReady</p>
+          <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-ink/70">BriefReady</p>
           <h3 className="mt-1 font-display text-3xl font-extrabold tracking-[-0.04em]">Scope receipt</h3>
-          <p className="mt-1 truncate text-xs font-semibold text-ink/60">{currentBriefName || "Client scope brief"}</p>
-          <p className="mt-1 text-[10px] uppercase tracking-[0.16em] text-ink/40">Prepared {preparedOn}</p>
+          <p className="mt-1 truncate text-xs font-semibold text-ink/70">{currentBriefName || "Client scope brief"}</p>
+          <p className="mt-1 text-[10px] uppercase tracking-[0.16em] text-ink/70">Prepared {preparedOn}</p>
           <div className="mt-3 flex justify-center">
             <span className={open === 0 ? "receipt-stamp-ok" : "receipt-stamp"}>
               {open === 0 ? "All settled" : "Not signed"}
@@ -193,7 +193,7 @@ export function ReceiptStep({ onSave }: { onSave: () => void }) {
             Agreed scope
           </h4>
           {confirmed.length === 0 ? (
-            <p className="mt-2 text-sm text-ink/50">Nothing is confirmed yet.</p>
+            <p className="mt-2 text-sm text-ink/70">Nothing is confirmed yet.</p>
           ) : (
             <ul className="mt-2">
               {confirmed.map((requirement) => (
@@ -219,7 +219,7 @@ export function ReceiptStep({ onSave }: { onSave: () => void }) {
 
         {excluded.length > 0 && (
           <section className="mt-5" aria-labelledby="receipt-excluded">
-            <h4 id="receipt-excluded" className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/45">
+            <h4 id="receipt-excluded" className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/70">
               Out of scope
             </h4>
             <ul className="mt-2">
@@ -232,13 +232,13 @@ export function ReceiptStep({ onSave }: { onSave: () => void }) {
 
         <section className="mt-5" aria-labelledby="receipt-blockers">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h4 id="receipt-blockers" className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/45">
+            <h4 id="receipt-blockers" className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/70">
               What the open decisions hold up
             </h4>
-            <span className="text-[10px] font-semibold text-ink/45">{blockerSummary(blockers)}</span>
+            <span className="text-[10px] font-semibold text-ink/70">{blockerSummary(blockers)}</span>
           </div>
           {blockers.length === 0 ? (
-            <p className="mt-2 text-sm text-ink/50">No checklist item is blocked by an open decision.</p>
+            <p className="mt-2 text-sm text-ink/70">No checklist item is blocked by an open decision.</p>
           ) : (
             <div className="mt-2 space-y-2.5">
               {blockers.map((group) => (
@@ -249,7 +249,7 @@ export function ReceiptStep({ onSave }: { onSave: () => void }) {
                   </p>
                   <ul className="mt-1 space-y-0.5">
                     {group.items.map((item) => (
-                      <li key={item.id} className="text-[11px] leading-relaxed text-ink/60">
+                      <li key={item.id} className="text-[11px] leading-relaxed text-ink/70">
                         {item.title}
                       </li>
                     ))}
@@ -261,11 +261,11 @@ export function ReceiptStep({ onSave }: { onSave: () => void }) {
         </section>
 
         <section className="mt-5" aria-labelledby="receipt-checklist">
-          <h4 id="receipt-checklist" className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/45">
+          <h4 id="receipt-checklist" className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/70">
             <ListChecks className="size-4" aria-hidden="true" />
             Deliverables checklist
           </h4>
-          <p className="mt-1 text-[11px] text-ink/50">
+          <p className="mt-1 text-[11px] text-ink/70">
             {ready.length} ready, {blocked.length} to be confirmed. A done-when line is shown only when nothing blocks
             the item.
           </p>
@@ -283,7 +283,7 @@ export function ReceiptStep({ onSave }: { onSave: () => void }) {
                   </span>
                 </div>
                 {item.doneWhen ? (
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-ink/55">Done when: {item.doneWhen}</p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-ink/70">Done when: {item.doneWhen}</p>
                 ) : (
                   <p className="mt-0.5 text-[11px] leading-relaxed text-unclear/80">
                     To be confirmed. Blocked by{" "}
@@ -292,19 +292,19 @@ export function ReceiptStep({ onSave }: { onSave: () => void }) {
                 )}
               </li>
             ))}
-            {checklist.length === 0 && <li className="text-sm text-ink/50">No deliverables yet.</li>}
+            {checklist.length === 0 && <li className="text-sm text-ink/70">No deliverables yet.</li>}
           </ul>
         </section>
 
         <details className="mt-5 rounded-lg border border-ink/10 bg-white/60 px-3 py-2" open>
-          <summary className="cursor-pointer text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/45">
+          <summary className="cursor-pointer text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/70">
             Original request
           </summary>
           <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-ink/65">{request}</p>
         </details>
 
         <section className="mt-5" aria-labelledby="receipt-ledger">
-          <h4 id="receipt-ledger" className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/45">
+          <h4 id="receipt-ledger" className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.16em] text-ink/70">
             <ShieldCheck className="size-4" aria-hidden="true" />
             Verdict ledger
           </h4>
@@ -312,17 +312,17 @@ export function ReceiptStep({ onSave }: { onSave: () => void }) {
             {ledger.map((entry) => (
               <LedgerLine key={entry.id} entry={entry} />
             ))}
-            {ledger.length === 0 && <li className="text-sm text-ink/50">No entries yet.</li>}
+            {ledger.length === 0 && <li className="text-sm text-ink/70">No entries yet.</li>}
           </ul>
         </section>
 
         <footer className="mt-5 border-t-2 border-dashed border-ink/25 pt-3 text-center">
-          <p className="text-[10px] leading-relaxed text-ink/45">
+          <p className="text-[10px] leading-relaxed text-ink/70">
             Generated by BriefReady from the client&apos;s words. Not a contract.
             <br />
             Every open decision must be confirmed in writing.
           </p>
-          <p className="mt-1 text-[9px] uppercase tracking-[0.16em] text-ink/30">
+          <p className="mt-1 text-[9px] uppercase tracking-[0.16em] text-ink/70">
             {engineExtraction(analysisEngine)} · Generated in this browser
           </p>
         </footer>
@@ -338,7 +338,7 @@ export function ReceiptStep({ onSave }: { onSave: () => void }) {
             <h3 id="brief-editor-heading" className="mt-1.5 text-xl font-extrabold">
               Markdown you can send
             </h3>
-            <p className="mt-1 text-xs leading-relaxed text-ink/55">
+            <p className="mt-1 text-xs leading-relaxed text-ink/70">
               Edit anything. Copy or download the file when it reads right. Regenerating replaces your edits.
             </p>
           </div>

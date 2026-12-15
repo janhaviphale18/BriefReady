@@ -34,7 +34,7 @@ export function StatusBadge({ status, subtle = false }: { status: Status; subtle
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] ${
-        subtle ? "border-ink/15 bg-white text-ink/60" : item.className
+        subtle ? "border-ink/15 bg-white text-ink/70" : item.className
       }`}
     >
       <Icon className="size-3.5" aria-hidden="true" />

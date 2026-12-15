@@ -24,7 +24,7 @@ export function PasteStep() {
           <ClipboardPaste className="mt-0.5 size-5 shrink-0 text-cobalt" aria-hidden="true" />
           <div>
             <p className="text-sm font-semibold">Keep the original untouched</p>
-            <p className="text-xs leading-relaxed text-ink/60">
+            <p className="text-xs leading-relaxed text-ink/70">
               Every later step shows this same text. Quotes only count when they appear in it.
             </p>
           </div>
@@ -33,7 +33,7 @@ export function PasteStep() {
           <ShieldCheck className="mt-0.5 size-5 shrink-0 text-confirmed" aria-hidden="true" />
           <div>
             <p className="text-sm font-semibold">No account, no database</p>
-            <p className="text-xs leading-relaxed text-ink/60">
+            <p className="text-xs leading-relaxed text-ink/70">
               Saved briefs stay in this browser. Only the check sends your text to the AI provider.
             </p>
           </div>
@@ -52,7 +52,7 @@ export function PasteStep() {
             </h3>
           </div>
         </div>
-        <p className="mt-1 text-xs leading-relaxed text-ink/55">
+        <p className="mt-1 text-xs leading-relaxed text-ink/70">
           These three requests have a clearly labelled saved result. Everything else is checked live.
         </p>
         <div className="mt-3 space-y-2">
@@ -75,7 +75,7 @@ export function PasteStep() {
                   <ArrowRight className="size-3 transition group-hover:translate-x-0.5" aria-hidden="true" />
                 </span>
               </div>
-              <p className="mt-0.5 text-xs leading-relaxed text-ink/55">{sample.description}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-ink/70">{sample.description}</p>
             </button>
           ))}
         </div>

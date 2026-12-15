@@ -27,9 +27,9 @@ describe("API", () => {
     expect(response.body.capabilities).toEqual({
       analysis: true,
       reply: true,
-      scopeGraph: false,
-      simulation: false,
-      drift: false,
+      scopeGraph: true,
+      simulation: true,
+      drift: true,
     });
   });
 

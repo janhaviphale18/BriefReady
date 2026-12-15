@@ -21,7 +21,7 @@ describe("shared API contract fixtures", () => {
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       expect(parsed.data.extraction).toBe("rules");
-      expect(parsed.data.capabilities.scopeGraph).toBe(false);
+      expect(parsed.data.capabilities.scopeGraph).toBe(true);
     }
   });
 });

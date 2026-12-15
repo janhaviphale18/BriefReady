@@ -1,3 +1,5 @@
+import type { OpenItem, ScopeChange, ScopeFact } from "./scope/apiTypes";
+
 export type Status = "Confirmed" | "Unclear" | "Missing" | "Excluded";
 
 export const statuses = ["Confirmed", "Unclear", "Missing", "Excluded"] as const;
@@ -167,6 +169,7 @@ export interface AnalysisResponse {
   saved: boolean;
   sample: boolean;
   requirements: Requirement[];
+  facts?: ScopeFact[];
   vagueTerms: VagueTerm[];
   forks: ForkCard[];
   notice: string;
@@ -180,6 +183,9 @@ export interface ReplyResponse {
   attempts: number;
   saved: boolean;
   proposals: Proposal[];
+  facts?: ScopeFact[];
+  scopeChanges?: ScopeChange[];
+  openItems?: OpenItem[];
   notice: string;
   readAt: string;
 }
@@ -207,3 +213,5 @@ export interface HealthResponse {
   savedSamples: number;
   now: string;
 }
+
+export type { OpenItem, OpenItemKind, ReplyContext, ScopeChange, ScopeFact } from "./scope/apiTypes";

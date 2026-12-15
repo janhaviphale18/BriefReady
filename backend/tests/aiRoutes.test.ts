@@ -136,7 +136,6 @@ describe("AI route integration with mocked providers", () => {
     expect(response.body.attemptOrder).toEqual([
       { provider: "gemini", model: "gemini-test" },
       { provider: "groq", model: "groq-test" },
-      { provider: "groq", model: "groq-test" },
     ]);
     expect(JSON.stringify(response.body)).not.toContain("test-gemini-key");
     expect(JSON.stringify(response.body)).not.toContain("test-groq-key");

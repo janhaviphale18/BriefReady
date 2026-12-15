@@ -73,7 +73,7 @@ export function ForkStep() {
         <div className="rounded-2xl border border-dashed border-ink/20 bg-white p-8 text-center">
           <Split className="mx-auto size-8 text-ink/30" aria-hidden="true" />
           <p className="mt-3 font-display text-xl font-bold">No loopholes left in the top decisions.</p>
-          <p className="mt-1 text-sm text-ink/55">Move to the client reply or take the receipt.</p>
+          <p className="mt-1 text-sm text-ink/70">Move to the client reply or take the receipt.</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             <Button variant="secondary" onClick={() => setStep(3)}>
               Add client reply
@@ -97,13 +97,13 @@ export function ForkStep() {
                       <StatusBadge status={index === 0 ? "Unclear" : "Missing"} subtle />
                     </div>
                     <h3 className="mt-2 text-xl font-bold">{decision.title}</h3>
-                    <p className="mt-0.5 text-sm text-ink/60">{card.question}</p>
+                    <p className="mt-0.5 text-sm text-ink/70">{card.question}</p>
                   </div>
                   <span className="chip">Differs on: {decision.short}</span>
                 </div>
 
                 <div className="relative mt-4 grid gap-3 sm:grid-cols-2">
-                  <div className="pointer-events-none absolute left-1/2 top-0 z-10 hidden -translate-x-1/2 rounded-full border border-ink/15 bg-white px-2 py-1 text-[9px] font-bold uppercase tracking-[0.12em] text-ink/50 sm:block">
+                  <div className="pointer-events-none absolute left-1/2 top-0 z-10 hidden -translate-x-1/2 rounded-full border border-ink/15 bg-white px-2 py-1 text-[9px] font-bold uppercase tracking-[0.12em] text-ink/70 sm:block">
                     same words
                   </div>
                   {card.options.map((option) => (
@@ -114,11 +114,11 @@ export function ForkStep() {
                         </span>
                         <div>
                           <p className="text-sm font-bold">{option.title}</p>
-                          <p className="text-xs leading-relaxed text-ink/60">{option.summary}</p>
+                          <p className="text-xs leading-relaxed text-ink/70">{option.summary}</p>
                         </div>
                       </div>
                       <ForkPreview option={option} label={option.id.toUpperCase() as "A" | "B"} />
-                      <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-ink/55">
+                      <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-ink/70">
                         <span className="mt-0.5 font-bold text-ink/75">Work:</span>
                         {option.workImpact}
                       </p>
@@ -138,28 +138,28 @@ export function ForkStep() {
             <h3 id="questions-heading" className="text-xl font-bold">
               Questions to send
             </h3>
-            <p className="text-xs text-ink/55">Ranked by what will cause the most rework if it stays silent.</p>
+            <p className="text-xs text-ink/70">Ranked by what will cause the most rework if it stays silent.</p>
           </div>
         </div>
         <ol className="mt-3 space-y-2">
           {questions.slice(0, 5).map((question) => (
             <li key={question.id} className="flex gap-3 rounded-lg bg-fog px-3 py-2">
-              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-white text-xs font-extrabold text-ink/60">
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-white text-xs font-extrabold text-ink/70">
                 {question.rank}
               </span>
               <div>
                 <p className="text-sm font-medium leading-snug">{question.text}</p>
-                <p className="text-[11px] text-ink/45">{question.reason}</p>
+                <p className="text-[11px] text-ink/70">{question.reason}</p>
               </div>
             </li>
           ))}
-          {questions.length === 0 && <li className="text-sm text-ink/55">No open questions.</li>}
+          {questions.length === 0 && <li className="text-sm text-ink/70">No open questions.</li>}
         </ol>
       </section>
 
       <section className="rounded-2xl border border-cobalt/20 bg-cobalt/5 p-4 sm:p-5">
         <h3 className="text-lg font-bold">One plain-language message</h3>
-        <p className="mt-1 text-xs leading-relaxed text-ink/60">
+        <p className="mt-1 text-xs leading-relaxed text-ink/70">
           Includes the top {Math.min(3, forks.length)} forks and {Math.min(5, questions.length)} questions. No jargon,
           no scores, no invented facts.
         </p>

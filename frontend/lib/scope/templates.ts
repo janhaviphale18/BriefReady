@@ -1,5 +1,3 @@
-import type { DecisionKey } from "../types";
-
 export interface TemplateVariant {
   value: string;
   deliverables: string[];
@@ -7,7 +5,7 @@ export interface TemplateVariant {
 }
 
 export interface DecisionTemplate {
-  key: DecisionKey;
+  key: string;
   title: string;
   priority: number;
   optional: boolean;
@@ -16,7 +14,7 @@ export interface DecisionTemplate {
   fallbackValue: string;
   unclearValue: string;
   trigger: RegExp;
-  dependsOn: DecisionKey[];
+  dependsOn: string[];
   variantA: TemplateVariant;
   variantB: TemplateVariant;
 }
@@ -79,8 +77,8 @@ export const decisionTemplates: DecisionTemplate[] = [
     dependsOn: [],
     variantA: {
       value: "Pay online",
-      deliverables: ["Payment step", "Payment provider integration", "Refund handling"],
-      acceptance: ["A test payment succeeds and a refund returns to the same method."],
+      deliverables: ["Payment step", "Payment provider integration"],
+      acceptance: ["A test payment succeeds in the agreed method."],
     },
     variantB: {
       value: "Pay separately",
@@ -215,9 +213,9 @@ export const decisionTemplates: DecisionTemplate[] = [
       acceptance: ["A completed action sends one email to the customer and one to the owner."],
     },
     variantB: {
-      value: "Confirmation and reminder messages",
-      deliverables: ["Confirmation email template", "Reminder email template", "Sending schedule"],
-      acceptance: ["A reminder is sent once at the agreed time and not duplicated."],
+      value: "Confirmation and follow-up messages",
+      deliverables: ["Confirmation message template", "Second confirmation template", "Sending schedule"],
+      acceptance: ["An agreed action sends the agreed number of messages and no duplicates."],
     },
   },
   {
@@ -230,7 +228,7 @@ export const decisionTemplates: DecisionTemplate[] = [
     fallbackValue: "A cancellation policy",
     unclearValue: "A cancellation policy, still undecided",
     trigger: /\b(cancel|cancellation|reschedule|refund)\b/i,
-    dependsOn: ["booking", "ordering", "payment"],
+    dependsOn: ["payment"],
     variantA: {
       value: "Manual cancellation",
       deliverables: ["Cancellation instructions", "Owner notification"],
@@ -238,7 +236,7 @@ export const decisionTemplates: DecisionTemplate[] = [
     },
     variantB: {
       value: "Self-service cancellation",
-      deliverables: ["Cancellation flow", "Refund policy screen"],
+      deliverables: ["Cancellation flow", "Cancellation policy screen"],
       acceptance: ["A customer cancels without contacting the owner and the policy is shown first."],
     },
   },
@@ -306,6 +304,292 @@ export const decisionTemplates: DecisionTemplate[] = [
       value: "The client edits content",
       deliverables: ["Content editing screen", "Editor guide"],
       acceptance: ["The owner edits one page without help and the change appears on the site."],
+    },
+  },
+  {
+    key: "onlinePayment",
+    title: "Online payment",
+    priority: 2,
+    optional: false,
+    question: "Should customers pay on the website, or is payment taken separately?",
+    short: "Pay online or separately",
+    fallbackValue: "Online payment",
+    unclearValue: "Online payment, still undecided",
+    trigger: /\b(pay online|online payment|payment gateway|stripe|razorpay|upi)\b/i,
+    dependsOn: [],
+    variantA: {
+      value: "Payment taken separately",
+      deliverables: ["Payment note on the confirmation", "Manual paid marker"],
+      acceptance: ["The owner confirms payment outside the site and records it."],
+    },
+    variantB: {
+      value: "Payment taken online",
+      deliverables: ["Payment step", "Payment provider connection"],
+      acceptance: ["A test payment succeeds in the agreed method."],
+    },
+  },
+  {
+    key: "paymentMethod",
+    title: "Payment method",
+    priority: 2,
+    optional: false,
+    question: "How is payment actually collected?",
+    short: "How payment is taken",
+    fallbackValue: "A payment method",
+    unclearValue: "Payment method, still undecided",
+    trigger: /\b(counter|cash|bank transfer|in person|at the till)\b/i,
+    dependsOn: [],
+    variantA: {
+      value: "Payment at the counter",
+      deliverables: ["Payment instructions"],
+      acceptance: ["The client confirms payment is collected in person."],
+    },
+    variantB: {
+      value: "Payment by bank transfer",
+      deliverables: ["Bank transfer instructions"],
+      acceptance: ["The client confirms the bank details and when payment is due."],
+    },
+  },
+  {
+    key: "delivery",
+    title: "Delivery or collection",
+    priority: 3,
+    optional: true,
+    question: "Is anything delivered, or does the customer collect?",
+    short: "Delivery or collection",
+    fallbackValue: "A collection or delivery choice",
+    unclearValue: "Collection or delivery, still undecided",
+    trigger: /\b(deliver|delivery|ship|shipping|collection|pickup|pick up)\b/i,
+    dependsOn: [],
+    variantA: {
+      value: "Collection only",
+      deliverables: ["Collection details"],
+      acceptance: ["The customer sees where and when to collect."],
+    },
+    variantB: {
+      value: "Delivery offered",
+      deliverables: ["Delivery details"],
+      acceptance: ["The customer sees the delivery area and any stated limits."],
+    },
+  },
+  {
+    key: "writtenContent",
+    title: "Written content",
+    priority: 6,
+    optional: false,
+    question: "Who writes the page copy?",
+    short: "Who writes the copy",
+    fallbackValue: "Written copy",
+    unclearValue: "Copy ownership, still undecided",
+    trigger: /\b(copy|wording|page text|product descriptions)\b/i,
+    dependsOn: [],
+    variantA: {
+      value: "The client writes the copy",
+      deliverables: ["Copy checklist for the client"],
+      acceptance: ["Every page has approved copy before build review."],
+    },
+    variantB: {
+      value: "The freelancer writes the copy",
+      deliverables: ["Copywriting pass"],
+      acceptance: ["The client approves the written copy in one review."],
+    },
+  },
+  {
+    key: "privacy",
+    title: "Privacy and legal pages",
+    priority: 9,
+    optional: false,
+    question: "Do you need a privacy policy or legal pages?",
+    short: "Privacy and legal",
+    fallbackValue: "Privacy and legal pages",
+    unclearValue: "Privacy pages, still undecided",
+    trigger: /\b(privacy|gdpr|cookies?|terms|legal page|data policy)\b/i,
+    dependsOn: [],
+    variantA: {
+      value: "Privacy page included",
+      deliverables: ["Privacy page"],
+      acceptance: ["The page names what data is collected and why."],
+    },
+    variantB: {
+      value: "No privacy page",
+      deliverables: ["No legal page work"],
+      acceptance: ["The client confirms no privacy or legal page is needed."],
+    },
+  },
+  {
+    key: "placeholders",
+    title: "Placeholder content",
+    priority: 9,
+    optional: false,
+    question: "May the site launch with placeholder text or images?",
+    short: "Placeholders or final",
+    fallbackValue: "A placeholder decision",
+    unclearValue: "Placeholder content, still undecided",
+    trigger: /\b(placeholder|lorem|stock photos?|dummy content|temporary content)\b/i,
+    dependsOn: [],
+    variantA: {
+      value: "No placeholder content",
+      deliverables: ["Final content checklist"],
+      acceptance: ["No placeholder text or images remain at launch."],
+    },
+    variantB: {
+      value: "Placeholders allowed until final copy",
+      deliverables: ["Placeholder list"],
+      acceptance: ["Every placeholder is listed with an owner and a replace-by date."],
+    },
+  },
+  {
+    key: "admin",
+    title: "Content admin",
+    priority: 12,
+    optional: false,
+    question: "Do you want to edit the site content yourself?",
+    short: "Who edits the site",
+    fallbackValue: "A content admin",
+    unclearValue: "Content admin, still undecided",
+    trigger: /\b(cms|wordpress|admin|dashboard|edit the site)\b/i,
+    dependsOn: [],
+    variantA: {
+      value: "No content admin",
+      deliverables: ["Change request route"],
+      acceptance: ["The client knows how to request a content change."],
+    },
+    variantB: {
+      value: "Content admin included",
+      deliverables: ["Editing screen", "Editor guide"],
+      acceptance: ["The owner edits one page without help and the change appears."],
+    },
+  },
+  {
+    key: "maintenance",
+    title: "Maintenance",
+    priority: 12,
+    optional: false,
+    question: "Is there an ongoing maintenance or support plan?",
+    short: "Ongoing support",
+    fallbackValue: "A maintenance plan",
+    unclearValue: "Maintenance, still undecided",
+    trigger: /\b(maintenance|maintain|support plan|care plan|ongoing support)\b/i,
+    dependsOn: [],
+    variantA: {
+      value: "No maintenance plan",
+      deliverables: ["Handover note"],
+      acceptance: ["The client confirms there is no ongoing support agreement."],
+    },
+    variantB: {
+      value: "A maintenance plan",
+      deliverables: ["Support plan outline"],
+      acceptance: ["The client agrees what is covered and how to ask for help."],
+    },
+  },
+  {
+    key: "contact",
+    title: "Contact route",
+    priority: 7,
+    optional: false,
+    question: "How should customers get in touch?",
+    short: "How to contact",
+    fallbackValue: "A contact route",
+    unclearValue: "Contact route, still undecided",
+    trigger: /\b(contact form|contact page|phone number|email address|whatsapp|get in touch)\b/i,
+    dependsOn: [],
+    variantA: {
+      value: "A contact form and email address",
+      deliverables: ["Contact form"],
+      acceptance: ["A test message reaches the owner's stated address."],
+    },
+    variantB: {
+      value: "Contact by phone or WhatsApp",
+      deliverables: ["Contact details panel"],
+      acceptance: ["The displayed number reaches the owner."],
+    },
+  },
+  {
+    key: "domain",
+    title: "Domain",
+    priority: 11,
+    optional: false,
+    question: "Who owns the domain name?",
+    short: "Who owns the domain",
+    fallbackValue: "A domain name",
+    unclearValue: "Domain ownership, still undecided",
+    trigger: /\b(domain|dns|web address|url)\b/i,
+    dependsOn: [],
+    variantA: {
+      value: "Client owns the domain",
+      deliverables: ["Domain connection"],
+      acceptance: ["The site loads on the domain the client already owns."],
+    },
+    variantB: {
+      value: "Freelancer registers a domain",
+      deliverables: ["Domain registration"],
+      acceptance: ["The client confirms the domain name and ownership after handover."],
+    },
+  },
+  {
+    key: "reviewDate",
+    title: "Review date",
+    priority: 5,
+    optional: false,
+    question: "When will you review the work?",
+    short: "When to review",
+    fallbackValue: "A review date",
+    unclearValue: "Review date, still undecided",
+    trigger: /\b(review|feedback|check in|sign off)\b/i,
+    dependsOn: [],
+    variantA: {
+      value: "A fixed review date",
+      deliverables: ["Review appointment"],
+      acceptance: ["The client confirms the date in writing."],
+    },
+    variantB: {
+      value: "A review window",
+      deliverables: ["Review window note"],
+      acceptance: ["The client agrees the window and the first available date."],
+    },
+  },
+  {
+    key: "promotionDate",
+    title: "Promotion date",
+    priority: 5,
+    optional: false,
+    question: "When does the site need to support a promotion or announcement?",
+    short: "When to promote",
+    fallbackValue: "A promotion date",
+    unclearValue: "Promotion date, still undecided",
+    trigger: /\b(promot|marketing|campaign|advertis|announcement)\b/i,
+    dependsOn: [],
+    variantA: {
+      value: "No promotion date",
+      deliverables: ["No promotion work"],
+      acceptance: ["The client confirms no promotion is tied to the launch."],
+    },
+    variantB: {
+      value: "A promotion date",
+      deliverables: ["Promotion-ready section"],
+      acceptance: ["The agreed section is ready before the promotion date."],
+    },
+  },
+  {
+    key: "seo",
+    title: "Search visibility",
+    priority: 10,
+    optional: false,
+    question: "Do you need search engine setup?",
+    short: "Search setup",
+    fallbackValue: "Search visibility setup",
+    unclearValue: "Search setup, still undecided",
+    trigger: /\b(seo|search engine|google|search ranking|meta tags?)\b/i,
+    dependsOn: [],
+    variantA: {
+      value: "Basic search setup",
+      deliverables: ["Page titles and descriptions"],
+      acceptance: ["Every page has a unique title and description."],
+    },
+    variantB: {
+      value: "No search work",
+      deliverables: ["No search work"],
+      acceptance: ["The client confirms no search setup is needed."],
     },
   },
 ];

@@ -94,6 +94,13 @@ export function approveNode(
   const node = graph.nodes.find((candidate) => candidate.id === id);
   if (!node) return { graph, error: "That node no longer exists." };
   if (node.status === "approved") return { graph, error: "That node is already approved." };
+  const answered = node.history.some((entry) => entry.action === "edited");
+  if (
+    node.type === "decision" &&
+    (node.detail.trim() === "" || node.detail.trim() === "Not decided" || (node.status === "open" && !answered))
+  ) {
+    return { graph, error: "Record the agreed answer before approving this decision." };
+  }
   const origin = node.origin === "inferred" ? "freelancer" : node.origin;
   const next = {
     ...graph,

@@ -30,6 +30,7 @@ export function emptyProject(name: string, at = nowIso()): Project {
     proposals: [],
     scenarios: [],
     admissions: [],
+    openItems: [],
   };
 }
 
