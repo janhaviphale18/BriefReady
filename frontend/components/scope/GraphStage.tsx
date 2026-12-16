@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Crosshair, GitBranch, List, Search } from "lucide-react";
+import { Crosshair, GitBranch, List, Search, ShieldCheck } from "lucide-react";
 import { GraphCanvas } from "@/components/scope/GraphCanvas";
 import { HealthPanel } from "@/components/scope/HealthPanel";
 import { NodeInspector } from "@/components/scope/NodeInspector";
+import { searchNodes, type GraphFilter } from "@/lib/scope/search";
 import { useScopeStore } from "@/lib/scope/store";
 
 const edgeLegend: Array<[string, string]> = [
@@ -14,7 +15,7 @@ const edgeLegend: Array<[string, string]> = [
   ["blocks", "Open question blocks a decision"],
 ];
 
-type Filter = "all" | "open" | "approved" | "excluded" | "template";
+type Filter = GraphFilter;
 
 const filters: Array<{ id: Filter; label: string }> = [
   { id: "all", label: "All" },
@@ -24,36 +25,25 @@ const filters: Array<{ id: Filter; label: string }> = [
   { id: "template", label: "Template" },
 ];
 
-function matchesFilter(node: { status: string; origin: string }, filter: Filter): boolean {
-  if (filter === "all") return true;
-  if (filter === "open") return node.status === "open" || node.status === "proposed" || node.status === "conflicted" || node.status === "deferred";
-  if (filter === "approved") return node.status === "approved";
-  if (filter === "excluded") return node.status === "excluded";
-  return node.origin === "template";
-}
-
 export function GraphStage() {
   const project = useScopeStore((state) => state.project);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [evidenceMode, setEvidenceMode] = useState(false);
 
-  const visible = useMemo(() => {
-    if (!project) return [];
-    const needle = query.trim().toLowerCase();
-    return project.nodes
-      .filter((node) => matchesFilter(node, filter))
-      .filter((node) => !needle || `${node.title} ${node.detail} ${node.type}`.toLowerCase().includes(needle))
-      .sort((left, right) => left.title.localeCompare(right.title));
-  }, [project, query, filter]);
+  const visible = useMemo(
+    () => (project ? searchNodes(project.nodes, query, filter, evidenceMode) : []),
+    [project, query, filter, evidenceMode],
+  );
 
   if (!project) return null;
   const active =
     project.nodes.find((node) => node.id === selectedId) ??
     project.nodes.find((node) => node.type === "decision") ??
     project.nodes[0];
-  const filtering = query.trim().length > 0 || filter !== "all";
+  const filtering = query.trim().length > 0 || filter !== "all" || evidenceMode;
   const visibleIds = filtering ? new Set(visible.map((node) => node.id)) : null;
 
   return (
@@ -116,8 +106,27 @@ export function GraphStage() {
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={() => setEvidenceMode((value) => !value)}
+              aria-pressed={evidenceMode}
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                evidenceMode
+                  ? "border-confirmed bg-confirmed/10 text-confirmed"
+                  : "border-ink/15 bg-white text-ink/70 hover:border-confirmed/40 hover:text-confirmed"
+              }`}
+            >
+              <ShieldCheck className="size-3.5" aria-hidden="true" />
+              Evidence mode
+            </button>
             <span className="chip">{visible.length} shown</span>
           </div>
+          {evidenceMode && (
+            <p className="rounded-lg border border-confirmed/25 bg-confirmed/5 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-confirmed">
+              Evidence mode shows only nodes with a verified quote. Unquoted template items and unverified quotes are
+              hidden from the canvas and list.
+            </p>
+          )}
           <div className="max-h-40 overflow-auto rounded-lg border border-ink/10 bg-fog">
             <ul className="divide-y divide-ink/10">
               {visible.slice(0, 80).map((node) => (

@@ -16,6 +16,9 @@ function PlanCard({ tag, plan, chosen, decisionId }: { tag: "A" | "B"; plan: Pla
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink/70">Plan {tag}</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ink/50">
+            {plan.source === "template" ? "From templates" : plan.source === "ai" ? "From AI" : "From rules"}
+          </p>
           <h3 className="mt-1 text-xl font-extrabold tracking-[-0.03em]">{plan.value}</h3>
         </div>
         {chosen && (
@@ -134,8 +137,9 @@ export function SimulateStage() {
         )}
         <p className="mt-3 flex items-start gap-2 rounded-lg border border-ink/10 bg-fog px-3 py-2 text-xs leading-relaxed text-ink/70">
           <GitFork className="mt-0.5 size-4 shrink-0 text-cobalt" aria-hidden="true" />
-          These plans are generated from the BriefReady decision library. No hours, prices or dates are invented.
-          Impact is shown as deliverables, dependencies, questions and acceptance tests: {impactSummary(scenario)}.
+          These plans are generated from the BriefReady decision library. No AI call is made here, and no hours, prices
+          or dates are invented. Impact is shown as deliverables, dependencies, questions and acceptance tests:{" "}
+          {impactSummary(scenario)}.
         </p>
       </section>
 

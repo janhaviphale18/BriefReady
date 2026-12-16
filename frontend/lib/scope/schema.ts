@@ -129,6 +129,7 @@ export const changeProposalSchema = z.object({
 
 export const planSchema = z.object({
   value: z.string().min(1).max(200),
+  source: z.enum(["template", "ai", "rules"]).default("template"),
   deliverables: z.array(z.string().max(120)),
   requirements: z.array(z.string().max(160)),
   dependencies: z.array(z.string().max(120)),

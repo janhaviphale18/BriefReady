@@ -214,4 +214,4 @@ export interface HealthResponse {
   now: string;
 }
 
-export type { OpenItem, OpenItemKind, ReplyContext, ScopeChange, ScopeFact } from "./scope/apiTypes";
+export type { ChangeKind, OpenItem, OpenItemKind, ReplyContext, ScopeChange, ScopeFact } from "./scope/apiTypes";

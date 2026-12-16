@@ -17,12 +17,21 @@ test("scope request becomes a labelled graph, a baseline and drift", async ({ pa
     await expect(content).toBeVisible();
     await content.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(page.getByText("Recorded for Asha Rao", { exact: false })).toBeVisible();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(page.getByText("Last change undone.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
+    await expect(page.getByText("Last change restored.", { exact: true })).toBeVisible();
   });
 
   await test.step("inspect the graph and simulate a decision", async () => {
     await page.getByRole("button", { name: "Open the graph" }).click();
     await expect(page.getByRole("heading", { name: "Graph stage" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Graph health" })).toBeVisible();
+    await page.getByLabel("Find a node").fill("Content");
+    await expect(page.getByText(/shown$/).first()).toBeVisible();
+    await page.getByRole("button", { name: "Evidence mode" }).click();
+    await expect(page.getByText("Evidence mode shows only nodes with a verified quote.", { exact: false })).toBeVisible();
+    await page.getByLabel("Find a node").fill("");
 
     await page.getByRole("navigation", { name: "Scope stages" }).getByRole("button", { name: /Simulate/ }).click();
     await expect(page.getByText("One decision, two parallel builds", { exact: false })).toBeVisible();
@@ -64,4 +73,11 @@ test("scope request becomes a labelled graph, a baseline and drift", async ({ pa
     );
     expect(serious).toEqual([]);
   });
+});
+
+test("judge tour loads a demo project without pasting", async ({ page }) => {
+  await page.goto("/scope");
+  await page.getByRole("button", { name: "Start the judge tour" }).click();
+  await expect(page.getByRole("heading", { name: "Label stage" })).toBeVisible();
+  await expect(page.getByText("Judge tour ready", { exact: false })).toBeVisible();
 });

@@ -29,13 +29,13 @@ Round 3 has its own store, so the Round 2 workspace keeps working unchanged. Bot
 
 | Stage | What happens |
 |---|---|
-| Paste | Paste the request or a long email thread. Up to 20,000 characters. Three built-in samples. Optional local approval name, default "This browser". |
+| Paste | Paste the request or a long email thread. Up to 20,000 characters. Three built-in samples, or one click for the judge tour demo project. Optional local approval name, default "This browser". |
 | Label | Every decision shows its status, origin, evidence and quote. Approve, exclude or edit. Open wording cannot be approved until it is replaced with the agreed answer. |
-| Graph | React Flow map of decisions, deliverables, acceptance tests and questions. Node inspector, graph health, cycle detection and unsupported-approval checks. |
-| Simulate | Pick one open decision and compare Plan A and Plan B. Deliverables, dependencies, risks, acceptance tests and the diff in words. No prices or dates. |
-| Reply | Paste the client reply. Each proposal quotes the reply and waits for accept, reject or defer. A change to agreed scope warns that the decision must be approved again. |
+| Graph | React Flow map of decisions, deliverables, acceptance tests and questions. Search, status filters, node list, focus, fit, minimap, evidence mode, node inspector, graph health and cycle detection. |
+| Simulate | Pick one open decision and compare Plan A and Plan B. Deliverables, dependencies, risks, acceptance tests and the diff in words. Each plan is labelled as template or AI. No prices or dates. |
+| Reply | Paste the client reply. Each proposal quotes the reply and waits for accept, reject, clarify, defer or edit. A change to agreed scope warns that the decision must be approved again. |
 | Baseline | Freeze a version with a note, the local name and the time. Tabs: Receipt, Evidence, History, Export. A baseline is never edited; later work makes a new version. |
-| Drift | Compare the live graph with the latest baseline. Status, wording, evidence, added, removed and relation changes are listed with counts. |
+| Drift | Compare the live graph with the latest baseline. Status, wording, evidence, added, removed and relation changes are listed with counts. Each client message is classified as an addition, removal, modification, contradiction or deferral, with its exact quote, and can be accepted, rejected, clarified, deferred or edited. Accepting after a freeze creates the next baseline version and keeps the old one. |
 
 ## Status model
 
@@ -59,7 +59,7 @@ Approved, proposed, deferred and conflicted are extra graph states. An approval 
 - An open decision cannot be approved until its wording is edited.
 - Approving through a plain status setter is rejected; only the approval path records an actor and a time.
 - Graph invariants check missing endpoints, dependency cycles, excluded producers, unsupported approvals and approved inferences.
-- A client change never applies itself. Accept, reject or defer is a recorded verdict.
+- A client change never applies itself. Accept, reject, clarify, defer or edit is a recorded verdict.
 - A reply cannot be read while another change is still pending.
 
 These checks reduce errors. They do not prove an interpretation is correct. Human review remains part of the workflow.
@@ -247,7 +247,7 @@ $env:CI="1"
 npm --prefix frontend run test:e2e
 ```
 
-Coverage includes quote verification, hedge and negation guards, graph invariants and cycles, template expansion, plan diffs, approval guards, baseline freeze and drift, export/import, legacy migration, storage, API contracts, Round 2 workflows, the full Round 3 journey and an axe serious/critical check.
+Coverage includes quote verification, hedge and negation guards, graph invariants and cycles, template expansion, plan diffs and source labels, graph search and evidence mode, change kinds including deferral, clarify and edit verdicts, next-version freeze, undo and redo, approval guards, baseline freeze and drift, export/import, legacy migration, storage, API contracts, Round 2 workflows, the full Round 3 journey, the judge-tour demo and an axe serious/critical check.
 
 ## Privacy and security
 

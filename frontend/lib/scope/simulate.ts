@@ -64,6 +64,7 @@ export function buildPlan(project: Project, template: DecisionTemplate, tag: "a"
   }
   return {
     value: variant.value,
+    source: "template",
     deliverables: variant.deliverables,
     requirements: [template.question],
     dependencies: dependencyTitles,

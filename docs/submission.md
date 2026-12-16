@@ -25,10 +25,10 @@ Seven stages on `/scope`:
 | Paste | Paste the request or a long email thread. Optional local display name, default “This browser”. Three built-in samples. |
 | Label | Every decision shows status, origin, evidence and quote. Approve, exclude or edit. An open decision cannot be approved until its wording is replaced with the agreed answer. |
 | Graph | React Flow map of decisions, deliverables, acceptance tests, assumptions and questions. Node inspector, graph health, dependency cycles and unsupported-approval checks. |
-| Simulate | Pick one open decision and compare Plan A and Plan B by deliverables, dependencies, risks and acceptance tests. No hours, prices or dates are invented. |
-| Reply | Paste the client reply. Each proposal quotes the reply and waits for accept, reject or defer. A change to already-agreed scope warns that the decision must be approved again. |
+| Simulate | Pick one open decision and compare Plan A and Plan B by deliverables, dependencies, risks and acceptance tests. Each plan is labelled template or AI. No hours, prices or dates are invented. |
+| Reply | Paste the client reply. Each proposal quotes the reply and waits for accept, reject, clarify, defer or edit. A change to already-agreed scope warns that the decision must be approved again. |
 | Baseline | Freeze a version with a note, the local name and the time. Tabs: Receipt, Evidence, History, Export. A frozen baseline is never edited; later work makes a new version. |
-| Drift | Compare the live graph with the latest baseline. Status, wording, evidence, added, removed and relation changes are listed with counts. |
+| Drift | Compare the live graph with the latest baseline. Status, wording, evidence, added, removed and relation changes are listed with counts. Each client change is classified as an addition, removal, modification, contradiction or deferral with its exact quote, and each can be accepted, rejected, clarified, deferred or edited. Accepting after a freeze creates the next version and keeps the old one. |
 
 The Scope DNA is a project graph with messages, nodes, edges, baselines, change proposals, scenarios and an admission ledger. Each node carries a status, an origin, optional evidence with offsets and a bounded history. IDs are content-addressed with FNV-1a 64.
 
@@ -68,11 +68,12 @@ Exact rules-mode values, quotes, proposal order and the full drift list are in [
 - Full-context reply reconciliation: the request, current facts, exclusions, deferred items and earlier messages are sent with the reply. Changes keep the before quote, mark conflicts and never silently overwrite agreed or excluded scope.
 - A manual-exclusion guard: excluding a decision yourself survives later replies and simulator runs. A client exclusion can still be reopened through an explicit, warned change.
 - Dismissible template suggestions under the exact heading "Suggested questions — not yet requested by client"; they are never counted as client scope.
-- An evidence-backed graph built in the browser from the API response plus the static decision library, with search, status filters, a node list and focus/fit controls.
-- A one-decision Parallel Build Simulator that produces plan deliverables, dependencies, risks and acceptance tests without inventing hours, prices or dates.
+- An evidence-backed graph built in the browser from the API response plus the static decision library, with search, status filters, evidence mode, a node list, focus/fit controls, and undo and redo.
+- A one-decision Parallel Build Simulator that produces plan deliverables, dependencies, risks and acceptance tests without inventing hours, prices or dates, and labels each plan as template or AI.
 - Immutable baselines with a parent version, approval record, changelog and audit entry.
 - A receipt generated deterministically from the live graph plus the latest baseline.
-- A Scope Drift Radar that always compares against the latest baseline, never a client clock.
+- A Scope Drift Radar that always compares against the latest baseline, never a client clock, classifies every change and offers accept, reject, clarify, defer and edit. Accepting after a freeze writes the next immutable version.
+- A one-click judge-tour demo project so the full journey can be reviewed without pasting text.
 - Round 2 migration: saved briefs become projects, statuses are kept, offsets are recomputed and migrated quotes stay visibly `unverified` until re-checked.
 - Honest labels at every layer: AI provider, rules engine, sample request, template-derived nodes and unverified evidence.
 - A notice when a request is outside website scope (for example an internal payroll system) stating that internal business systems are not modelled.
@@ -120,16 +121,16 @@ CI=1 npm --prefix frontend run test:e2e
 
 At the time of writing, from real output on 16 December 2026:
 
-- Backend Vitest: 12 files, 76 tests passing.
-- Frontend Vitest: 21 files, 129 tests passing.
-- Playwright: 2 journeys passing in 13.7 s (`demo.spec.ts`, `scope.spec.ts`), including the axe serious/critical check.
+- Backend Vitest: 12 files, 79 tests passing.
+- Frontend Vitest: 22 files, 139 tests passing.
+- Playwright: 3 journeys passing in 23.9 s (`demo.spec.ts`, `scope.spec.ts`), including the axe serious/critical check.
 - Typecheck: backend and frontend passing.
 - ESLint: backend and frontend passing.
-- Comment gate: “No comments found in 160 source file(s).”
+- Comment gate: “No comments found in 164 source file(s).”
 - Production build: backend `tsc` and frontend `next build` passing, with `/scope` in the route list.
 - Lighthouse scores of accessibility 1.0, best practices 1.0 and SEO 1.0 were recorded on 15 December 2026 on `/`, `/workspace`, `/briefs` and every `/scope` stage. They were not re-run after the Round 3 remediation; the Playwright axe serious/critical check does pass on the changed scope journey.
 
-The Playwright Round 3 journey covers paste, label, approve a stated decision, graph, simulate, read the demo reply, accept a change, freeze a baseline, open drift and an axe serious/critical check. The Round 2 journey covers the restaurant sample through the saved brief.
+The Playwright Round 3 journey covers paste, label, approve a stated decision, undo and redo, graph search, evidence mode, simulate, read the demo reply, accept a change, freeze a baseline, open drift and an axe serious/critical check. A second scope test covers the judge-tour demo project. The Round 2 journey covers the restaurant sample through the saved brief.
 
 Live Gemini calls were exercised in a browser against the configured model. A rules-mode backend was used for the deterministic benchmark answers. Contract and provider tests use mocks; they do not prove a live external call.
 

@@ -109,18 +109,26 @@ Scope Reality Engine: an evidence-backed project graph, a one-decision Parallel 
 - Rewrote the new `/scope` tests and added atomic-fact regressions. Fixed a reply payload that exceeded the legacy requirement limits.
 - Full verification passed again, including both Playwright journeys.
 
+### Phase 9 - Drift verdicts and judge-facing gaps
+
+- Reply reconciliation now returns an explicit change kind: addition, removal, modification, contradiction or deferral, with the exact quote and offsets. Deferrals stay open instead of being settled.
+- Drift proposals offer accept, reject, clarify, defer and edit. An edited acceptance records the changed value and marks the proposal edited.
+- Accepting a change while watching drift freezes the next immutable baseline and keeps the earlier version.
+- Each simulator plan states whether it came from the template library, AI or the rules engine. Simulator plans remain template-based and call no model.
+- Added a one-click judge-tour demo project, a redo stack beside undo, and an evidence mode that shows only nodes with a verified quote. Search and filter logic moved into a tested helper.
+
 ## Verification record
 
 From real output on 16 December 2026:
 
 - `npm run typecheck`: backend and frontend passing.
 - `npm run lint`: backend and frontend passing.
-- `npm run check:comments`: “No comments found in 160 source file(s).”
-- Backend Vitest: 12 files, 76 tests passing.
-- Frontend Vitest: 21 files, 129 tests passing.
+- `npm run check:comments`: “No comments found in 164 source file(s).”
+- Backend Vitest: 12 files, 79 tests passing.
+- Frontend Vitest: 22 files, 139 tests passing.
 - `npm run test:contract`: backend and frontend contract tests passing.
 - `npm run build`: backend `tsc` and frontend `next build` passing, `/scope` present.
-- Playwright: 2 tests passing in 13.7 s, including the axe serious/critical check.
+- Playwright: 3 tests passing in 23.9 s, including the axe serious/critical check.
 - Lighthouse scores from 15 December 2026 (accessibility 1.0, best practices 1.0, SEO 1.0 on `/`, `/workspace`, `/briefs` and all seven `/scope` stages) were not re-run after the remediation.
 
 ## Decisions

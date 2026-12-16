@@ -1,3 +1,4 @@
+import type { ProposalDecision } from "./changes";
 import type { NodeStatus, Project, ScopeNode } from "./model";
 import type { Stage } from "./stages";
 
@@ -15,6 +16,7 @@ export interface ScopeStore {
   error: string;
   notice: string;
   history: Project[];
+  future: Project[];
   setHydrated: (value: boolean) => void;
   setStage: (stage: Stage) => void;
   setDraftRequest: (value: string) => void;
@@ -23,17 +25,19 @@ export interface ScopeStore {
   dismissSuggestion: (id: string) => void;
   analyse: () => Promise<void>;
   readClientReply: () => Promise<void>;
-  decideProposal: (id: string, decision: "accepted" | "rejected" | "deferred") => void;
+  decideProposal: (id: string, decision: ProposalDecision, patch?: { after?: string }) => void;
   choosePlan: (decisionId: string, tag: "a" | "b") => void;
   freeze: (note: string) => void;
   openProject: (id: string) => Promise<void>;
   replaceProject: (project: Project) => void;
   newProject: () => void;
+  startJudgeTour: () => void;
   approve: (id: string) => void;
   setStatus: (id: string, status: NodeStatus) => void;
   editNode: (id: string, patch: Partial<Pick<ScopeNode, "title" | "detail" | "origin">>) => void;
   refreshEvidence: (id: string) => void;
   undo: () => void;
+  redo: () => void;
   persistProject: () => Promise<void>;
   clearError: () => void;
   clearNotice: () => void;
@@ -53,4 +57,5 @@ export const initialState = {
   error: "",
   notice: "",
   history: [] as Project[],
+  future: [] as Project[],
 };

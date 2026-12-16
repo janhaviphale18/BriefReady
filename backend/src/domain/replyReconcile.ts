@@ -1,4 +1,5 @@
 import type {
+  ChangeKind,
   DecisionKey,
   Engine,
   OpenItem,
@@ -22,6 +23,24 @@ export interface BeforeScope {
 
 function normalizeKeys(values: string[]): Set<string> {
   return new Set(values.map((value) => value.replace(/\s+/g, " ").trim().toLowerCase()));
+}
+
+const deferralPattern =
+  /\b(defer|deferring|deferred|postpone|postponed|hold off|push (?:it |this )?back|not now|next phase|phase (?:two|2)|revisit|come back to|park it|shelve|wait until|once we know|after (?:the )?launch)\b/i;
+const laterPattern =
+  /\b(decide|discuss|confirm|settle|agree|work (?:it |this )?out|revisit|come back)\b[^.!?\n]{0,40}\b(later|next (?:phase|round|stage|time))\b/i;
+
+export function changeKindFor(
+  beforeStatus: Status,
+  afterStatus: Status,
+  conflict: boolean,
+  quote: string,
+): ChangeKind {
+  if (deferralPattern.test(quote) || laterPattern.test(quote)) return "deferral";
+  if (beforeStatus === "Missing") return "addition";
+  if (afterStatus === "Excluded") return "removal";
+  if (conflict) return "contradiction";
+  return "modification";
 }
 
 function titleFor(key: string): string {
@@ -86,6 +105,7 @@ export function scopeChangeFromProposal(
     key,
     decisionKey: key,
     title: proposal.title,
+    kind: changeKindFor(proposal.before.status, proposal.after.status, proposal.conflict, proposal.quote),
     before: { status: proposal.before.status, value: proposal.before.value, quote: "" },
     after: { status: proposal.after.status, value: proposal.after.value },
     quote: proposal.quote,
@@ -180,6 +200,7 @@ export function reconcileReply(
       key: fact.key,
       decisionKey: fact.decisionKey,
       title: fact.title,
+      kind: changeKindFor(prior.status, afterStatus, conflict, fact.quote),
       before: { status: prior.status, value: prior.value, quote: prior.quote },
       after: { status: afterStatus, value: afterValue },
       quote: fact.quote,

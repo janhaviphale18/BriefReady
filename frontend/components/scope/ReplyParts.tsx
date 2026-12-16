@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowRight, Check, Clock, ListChecks, X } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, Check, Clock, HelpCircle, ListChecks, Pencil, Save, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { ChangeProposal, OpenItem, Project } from "@/lib/scope/model";
 import { useScopeStore } from "@/lib/scope/store";
@@ -10,6 +11,8 @@ export function ProposalCard({ proposal }: { proposal: ChangeProposal }) {
   const decideProposal = useScopeStore((state) => state.decideProposal);
   const project = useScopeStore((state) => state.project);
   const change = proposal.changes[0];
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState((change?.after ?? "").replace(/^[A-Za-z]+:\s*/, ""));
   if (!change) return null;
   const target = project?.nodes.find((node) => change.targetNodeIds.includes(node.id));
   const changesAgreed = target?.status === "approved";
@@ -52,11 +55,36 @@ export function ProposalCard({ proposal }: { proposal: ChangeProposal }) {
           {target.title} is already agreed. Accepting this returns it to Stated, so you must approve it again.
         </p>
       )}
+      {editing && (
+        <div className="space-y-1.5 rounded-lg border border-cobalt/25 bg-cobalt/5 p-2.5">
+          <label htmlFor={`edit-${proposal.id}`} className="text-[11px] font-bold text-cobalt">
+            Edit the agreed value before accepting
+          </label>
+          <input
+            id={`edit-${proposal.id}`}
+            className="field-sm"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            maxLength={300}
+          />
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5">
-        <Button onClick={() => decideProposal(proposal.id, "accepted")} className="px-3 py-1.5 text-xs">
-          <Check className="size-3.5" aria-hidden="true" />
-          {changesAgreed ? "Accept and re-approve" : "Accept change"}
-        </Button>
+        {editing ? (
+          <Button
+            onClick={() => decideProposal(proposal.id, "accepted", { after: draft })}
+            disabled={draft.trim().length === 0}
+            className="px-3 py-1.5 text-xs"
+          >
+            <Save className="size-3.5" aria-hidden="true" />
+            Save edited change
+          </Button>
+        ) : (
+          <Button onClick={() => decideProposal(proposal.id, "accepted")} className="px-3 py-1.5 text-xs">
+            <Check className="size-3.5" aria-hidden="true" />
+            {changesAgreed ? "Accept and re-approve" : "Accept change"}
+          </Button>
+        )}
         <Button variant="ghost" onClick={() => decideProposal(proposal.id, "rejected")} className="text-xs">
           <X className="size-3.5" aria-hidden="true" />
           Reject
@@ -64,6 +92,18 @@ export function ProposalCard({ proposal }: { proposal: ChangeProposal }) {
         <Button variant="ghost" onClick={() => decideProposal(proposal.id, "deferred")} className="text-xs">
           <Clock className="size-3.5" aria-hidden="true" />
           Defer
+        </Button>
+        <Button
+          variant="ghost"
+          onClick={() => decideProposal(proposal.id, "clarification_requested")}
+          className="text-xs"
+        >
+          <HelpCircle className="size-3.5" aria-hidden="true" />
+          Ask to clarify
+        </Button>
+        <Button variant="ghost" onClick={() => setEditing((value) => !value)} className="text-xs">
+          <Pencil className="size-3.5" aria-hidden="true" />
+          {editing ? "Cancel edit" : "Edit"}
         </Button>
       </div>
     </li>

@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { nodeId } from "@/lib/scope/ids";
+import { freezeBaseline } from "@/lib/scope/baseline";
+import { proposalFromLegacy } from "@/lib/scope/changes";
+import { messageId, nodeId } from "@/lib/scope/ids";
 import { useScopeStore } from "@/lib/scope/store";
+import { proposal } from "./fixtures";
 import { makeProject, scopeAt } from "./scopeFixtures";
 
 function reset() {
@@ -17,6 +20,7 @@ function reset() {
     error: "",
     notice: "",
     history: [],
+    future: [],
   });
 }
 
@@ -132,5 +136,48 @@ describe("scope store", () => {
     useScopeStore.setState({ project, draftReply: "Yes, live slots." });
     await useScopeStore.getState().readClientReply();
     expect(useScopeStore.getState().error).toContain("Decide the pending changes");
+  });
+
+  it("redoes an undone approval and clears the redo stack on a new change", () => {
+    const contentId = nodeId("decision", "content");
+    useScopeStore.getState().approve(contentId);
+    useScopeStore.getState().undo();
+    expect(useScopeStore.getState().project?.nodes.find((node) => node.id === contentId)?.status).toBe("stated");
+    expect(useScopeStore.getState().future).toHaveLength(1);
+    useScopeStore.getState().redo();
+    expect(useScopeStore.getState().project?.nodes.find((node) => node.id === contentId)?.status).toBe("approved");
+    expect(useScopeStore.getState().future).toHaveLength(0);
+    useScopeStore.getState().approve(nodeId("decision", "booking"));
+    expect(useScopeStore.getState().future).toHaveLength(0);
+  });
+
+  it("freezes baseline v2 when a drift change is accepted and keeps v1", () => {
+    const reply = "Customers must choose a time slot.";
+    const replyId = messageId("reply", reply, 0);
+    const base = makeProject();
+    const withMessage = {
+      ...base,
+      messages: [...base.messages, { id: replyId, kind: "reply" as const, text: reply, receivedAt: scopeAt, sampleKey: null }],
+    };
+    const change = proposalFromLegacy(
+      withMessage,
+      proposal("booking", {
+        quote: reply,
+        after: { status: "Confirmed", value: "Live time slots" },
+        reason: "The client now states the outcome.",
+      }),
+      replyId,
+      0,
+    );
+    const { project } = freezeBaseline({ ...withMessage, proposals: [change] }, "Asha", "Agreed", scopeAt);
+    useScopeStore.setState({ project, stage: "drift", future: [] });
+    useScopeStore.getState().decideProposal(change.id, "accepted");
+    const state = useScopeStore.getState();
+    expect(state.project?.baselines).toHaveLength(2);
+    expect(state.project?.baselines[0]?.version).toBe(1);
+    expect(state.project?.baselines[1]?.version).toBe(2);
+    expect(state.project?.baselines[1]?.parentVersion).toBe(1);
+    expect(state.notice).toContain("Baseline v2 frozen");
+    expect(state.project?.proposals[0]?.status).toBe("accepted");
   });
 });

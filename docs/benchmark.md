@@ -153,6 +153,10 @@ The panel shows all 9 items. Accepting the launch proposal as well would add a s
 | "Yes, that works." as the reply | No proposals. Notice: "A bare yes changes nothing. Ask the client to state which outcome they agree to." |
 | A reply that reopens something you manually excluded | No proposal. The open items panel reports an exclusion conflict, and nothing is reopened until you decide. |
 | A reply that reopens an exclusion the client stated | A change is proposed with a conflict warning, and accepting it is your decision. |
+| A reply that defers a decision ("We will decide the booking flow later") | The change is classified as a deferral with its exact quote. Accepting sets the decision to deferred instead of agreed. |
+| Clarify on a pending change | Recorded as `clarification_requested` with an audit entry. The graph does not change. |
+| Edit then accept a pending change | The edited value is applied, the proposal is marked `edited`, and the reply quote stays on the record. |
+| Accept a change while watching drift | The next baseline version is frozen; the earlier version stays readable and is recorded as its parent. |
 | A request under 20 characters | Blocked before the call: "Add at least 20 characters so there is something to check." |
 | A request over 20,000 characters | Blocked before the call: "Keep the request under 20000 characters. Split a longer thread into rounds." |
 | An internal payroll system request | Accepted and analysed as website scope only. The UI states that internal business systems are not modelled. |

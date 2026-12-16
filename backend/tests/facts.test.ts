@@ -155,4 +155,47 @@ describe("reply reconciliation", () => {
     expect(result.proposals).toEqual([]);
     expect(result.scopeChanges).toEqual([]);
   });
+
+  it("classifies additions, removals and modifications", () => {
+    const reply = "Send automatic email notifications. We don't need online payment. Launch by 20 January.";
+    const result = readReplyDetails(reply, [], {
+      facts: [
+        { key: "launch", status: "Unclear", value: "An unclear launch date", quote: "Launch soon." },
+        { key: "onlinePayment", status: "Confirmed", value: "Online payment", quote: "We need online payment." },
+      ],
+    });
+    const notifications = result.scopeChanges.find((item) => item.key === "notifications");
+    const payment = result.scopeChanges.find((item) => item.key === "onlinePayment");
+    const launch = result.scopeChanges.find((item) => item.key === "launch");
+    expect(notifications?.kind).toBe("addition");
+    expect(payment?.kind).toBe("removal");
+    expect(launch?.kind).toBe("modification");
+  });
+
+  it("marks a reply that reopens an exclusion as a contradiction", () => {
+    const result = readReplyDetails("We do need online payment now.", [], {
+      facts: [
+        {
+          key: "onlinePayment",
+          status: "Excluded",
+          value: "No online payment",
+          quote: "We don't need online payment.",
+        },
+      ],
+    });
+    const change = result.scopeChanges.find((item) => item.key === "onlinePayment");
+    expect(change?.kind).toBe("contradiction");
+    expect(change?.quote).toBe("We do need online payment now.");
+  });
+
+  it("keeps a deferral open instead of settling it", () => {
+    const reply = "We'll decide the booking flow later.";
+    const result = readReplyDetails(reply, [], {
+      facts: [{ key: "booking", status: "Missing", value: "Not decided" }],
+    });
+    const change = result.scopeChanges.find((item) => item.key === "booking");
+    expect(change?.kind).toBe("deferral");
+    expect(change?.after.status).toBe("Unclear");
+    expect(reply.slice(change?.start ?? 0, change?.end ?? 0)).toBe(change?.quote);
+  });
 });

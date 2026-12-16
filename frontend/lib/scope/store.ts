@@ -1,26 +1,27 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { samples } from "../samples";
 import { getProject, saveProject } from "../storage/repository";
 import { dexieStateStorage } from "../storage/stateStorage";
 import { DISPLAY_NAME_KEY } from "../storage/keys";
 import { freezeBaseline } from "./baseline";
 import { applyProposal } from "./changes";
 import { normalizeDisplayName, readStoredDisplayName } from "./displayName";
-import { analyseIntoProject, readReplyIntoProject, refreshEvidenceInProject } from "./flows";
+import { refreshEvidenceInProject } from "./flows";
 import { approveNode, setNodeStatus, updateNode } from "./graphMutations";
 import type { Project } from "./model";
 import { nowIso } from "./project";
 import { applyVariant } from "./simulate";
 import { stageReady } from "./stages";
+import { runAnalyse, runReadReply } from "./storeFlows";
+import { pushHistory, redoState, undoState } from "./storeHistory";
 import { initialState, type ScopeStore } from "./storeTypes";
 
 export const useScopeStore = create<ScopeStore>()(
   persist(
     (set, get) => {
       function commit(project: Project, notice: string, error = "") {
-        const state = get();
-        const history = state.project ? [...state.history, state.project].slice(-12) : state.history;
-        set({ project, history, notice, error });
+        set({ project, history: pushHistory(get()), future: [], notice, error });
       }
 
       function commitResult(result: { project: Project; error: string | null }, notice: string) {
@@ -61,73 +62,39 @@ export const useScopeStore = create<ScopeStore>()(
           }
           set({ displayName: cleaned });
         },
-        analyse: async () => {
-          const text = get().draftRequest.trim();
-          if (text.length < 20) {
-            set({ error: "Add at least 20 characters so there is something to check." });
-            return;
-          }
-          if (text.length > 20000) {
-            set({ error: "Keep the request under 20000 characters. Split a longer thread into rounds." });
-            return;
-          }
-          set({ analysing: true, error: "", notice: "" });
-          try {
-            const { project, notice } = await analyseIntoProject(text, get().displayName);
-            set({
-              analysing: false,
-              project,
-              stage: "label",
-              history: [],
-              notice,
-              error: "",
-              dismissedSuggestions: [],
-            });
-            await get().persistProject();
-          } catch (error) {
-            set({
-              analysing: false,
-              error: error instanceof Error ? error.message : "The check failed. Your text is kept.",
-            });
-          }
-        },
-        readClientReply: async () => {
-          const reply = get().draftReply.trim();
-          const project = get().project;
-          if (!reply) {
-            set({ error: "Paste the client reply first." });
-            return;
-          }
-          if (!project) {
-            set({ error: "Paste and check a request before reading a reply." });
-            return;
-          }
-          if (project.proposals.some((proposal) => proposal.status === "pending")) {
-            set({ error: "Decide the pending changes first." });
-            return;
-          }
-          set({ reading: true, error: "", notice: "" });
-          try {
-            const result = await readReplyIntoProject(project, reply, get().displayName);
-            set({
-              reading: false,
-              project: result.project,
-              draftReply: "",
-              notice: result.notice,
-            });
-            await get().persistProject();
-          } catch (error) {
-            set({
-              reading: false,
-              error: error instanceof Error ? error.message : "The reply could not be read. Your text is kept.",
-            });
-          }
-        },
-        decideProposal: (id, decision) => {
+        analyse: () => runAnalyse({ set, get, persistProject: () => get().persistProject() }),
+        readClientReply: () => runReadReply({ set, get, persistProject: () => get().persistProject() }),
+        decideProposal: (id, decision, patch) => {
           const project = get().project;
           if (!project) return;
-          const result = applyProposal(project, id, get().displayName, decision, nowIso());
-          commitResult(result, `Change ${decision}.`);
+          const at = nowIso();
+          const result = applyProposal(project, id, get().displayName, decision, at, patch);
+          if (result.error) {
+            set({ error: result.error });
+            return;
+          }
+          let next = result.project;
+          const edited = Boolean(patch?.after?.trim());
+          let notice =
+            decision === "accepted"
+              ? edited
+                ? "Change edited and accepted."
+                : "Change accepted."
+              : decision === "clarification_requested"
+                ? "Clarification requested."
+                : `Change ${decision}.`;
+          if (decision === "accepted" && get().stage === "drift" && next.baselines.length > 0) {
+            const frozen = freezeBaseline(
+              next,
+              get().displayName,
+              edited ? "Edited client change accepted after baseline." : "Client change accepted after baseline.",
+              nowIso(),
+            );
+            next = frozen.project;
+            notice = `${notice} Baseline v${frozen.baseline.version} frozen; v${frozen.baseline.parentVersion} kept.`;
+          }
+          commit(next, notice);
+          void get().persistProject();
         },
         choosePlan: (decisionId, tag) => {
           const project = get().project;
@@ -149,7 +116,7 @@ export const useScopeStore = create<ScopeStore>()(
             set({ error: "That project is no longer in this browser." });
             return;
           }
-          set({ project, stage: "graph", history: [], error: "", notice: "Project opened." });
+          set({ project, stage: "graph", history: [], future: [], error: "", notice: "Project opened." });
         },
         replaceProject: (project) => {
           set({
@@ -157,12 +124,23 @@ export const useScopeStore = create<ScopeStore>()(
             stage: "graph",
             draftRequest: project.messages.find((message) => message.kind === "request")?.text ?? get().draftRequest,
             history: [],
+            future: [],
             error: "",
             notice: `Imported ${project.name}.`,
           });
           void get().persistProject();
         },
         newProject: () => set({ ...initialState, displayName: get().displayName }),
+        startJudgeTour: async () => {
+          set({ draftRequest: samples[0]?.text ?? "", error: "", notice: "" });
+          await get().analyse();
+          if (get().project) {
+            set({
+              notice:
+                "Judge tour ready. Work left to right: Label, Graph, Simulate, Reply, Baseline, then Drift. Undo and redo stay available in the header.",
+            });
+          }
+        },
         approve: (id) => {
           const project = get().project;
           if (!project) return;
@@ -203,13 +181,21 @@ export const useScopeStore = create<ScopeStore>()(
           void get().persistProject();
         },
         undo: () => {
-          const state = get();
-          const previous = state.history[state.history.length - 1];
+          const previous = undoState(get());
           if (!previous) {
             set({ notice: "There is no change to undo." });
             return;
           }
-          set({ project: previous, history: state.history.slice(0, -1), notice: "Last change undone." });
+          set({ ...previous, notice: "Last change undone." });
+          void get().persistProject();
+        },
+        redo: () => {
+          const next = redoState(get());
+          if (!next) {
+            set({ notice: "There is no change to redo." });
+            return;
+          }
+          set({ ...next, notice: "Last change restored." });
           void get().persistProject();
         },
         persistProject: async () => {

@@ -79,17 +79,26 @@ function refreshChildren(
   return { nodes, edges };
 }
 
+export type ProposalDecision = "accepted" | "rejected" | "deferred" | "clarification_requested";
+
 export function applyProposal(
   project: Project,
   proposalId: string,
   actor: string,
-  decision: "accepted" | "rejected" | "deferred",
+  decision: ProposalDecision,
   at: string,
+  patch?: { after?: string },
 ): { project: Project; error: string | null } {
   const proposal = project.proposals.find((item) => item.id === proposalId);
   if (!proposal) return { project, error: "That change is no longer waiting for a decision." };
   if (proposal.status !== "pending") return { project, error: "That change is already decided." };
   if (decision !== "accepted") {
+    const title =
+      decision === "rejected"
+        ? "Client change rejected"
+        : decision === "clarification_requested"
+          ? "Clarification requested"
+          : "Client change deferred";
     return {
       project: {
         ...project,
@@ -104,7 +113,7 @@ export function applyProposal(
             id: admissionId("change", at, proposalId),
             kind: "change",
             at,
-            title: decision === "rejected" ? "Client change rejected" : "Client change deferred",
+            title,
             detail: proposal.summary.slice(0, 600),
             quote: proposal.changes[0]?.quote ?? null,
             actor,
@@ -117,6 +126,7 @@ export function applyProposal(
   }
 
   const source = project.messages.find((message) => message.id === proposal.sourceMessageId);
+  const override = patch?.after?.trim() ?? "";
   let nodes = [...project.nodes];
   let edges = [...project.edges];
   for (const change of proposal.changes) {
@@ -129,7 +139,7 @@ export function applyProposal(
         };
       }
       const located = source ? locateQuote(source.text, change.quote) : null;
-      const afterValue = change.after.replace(/^[A-Za-z]+:\s*/, "").trim();
+      const afterValue = (override || change.after.replace(/^[A-Za-z]+:\s*/, "")).trim();
       const nextStatus = change.proposedStatus ?? existing?.status ?? "open";
       const node: ScopeNode =
         existing ??
@@ -181,19 +191,22 @@ export function applyProposal(
       };
       const present = nodes.some((item) => item.id === targetId);
       nodes = present ? nodes.map((item) => (item.id === targetId ? updated : item)) : [...nodes, updated];
-      const refreshed = refreshChildren({ ...project, nodes, edges }, updated, afterValue, nextStatus, at);
-      nodes = refreshed.nodes;
-      edges = refreshed.edges;
+      if (nextStatus !== "deferred") {
+        const refreshed = refreshChildren({ ...project, nodes, edges }, updated, afterValue, nextStatus, at);
+        nodes = refreshed.nodes;
+        edges = refreshed.edges;
+      }
     }
   }
 
+  const proposalStatus = override ? "edited" : "accepted";
   return {
     project: {
       ...project,
       nodes,
       edges,
       proposals: project.proposals.map((item) =>
-        item.id === proposalId ? { ...item, status: "accepted", decidedAt: at, decidedBy: actor } : item,
+        item.id === proposalId ? { ...item, status: proposalStatus, decidedAt: at, decidedBy: actor } : item,
       ),
       admissions: [
         ...project.admissions,
@@ -201,7 +214,7 @@ export function applyProposal(
           id: admissionId("verdict", at, proposalId),
           kind: "verdict",
           at,
-          title: "Client change accepted",
+          title: override ? "Client change edited and accepted" : "Client change accepted",
           detail: proposal.summary.slice(0, 600),
           quote: proposal.changes[0]?.quote ?? null,
           actor,

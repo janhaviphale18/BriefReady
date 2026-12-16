@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FolderOpen, Info, RotateCcw, Undo2 } from "lucide-react";
+import { FolderOpen, Info, Redo2, RotateCcw, Undo2 } from "lucide-react";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -38,6 +38,7 @@ export function ScopeShell() {
   const clearError = useScopeStore((state) => state.clearError);
   const clearNotice = useScopeStore((state) => state.clearNotice);
   const undo = useScopeStore((state) => state.undo);
+  const redo = useScopeStore((state) => state.redo);
   const newProject = useScopeStore((state) => state.newProject);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
@@ -85,6 +86,10 @@ export function ScopeShell() {
         <Button variant="ghost" onClick={undo} className="px-2 sm:px-3">
           <Undo2 className="size-4" aria-hidden="true" />
           <span className="hidden sm:inline">Undo</span>
+        </Button>
+        <Button variant="ghost" onClick={redo} className="px-2 sm:px-3">
+          <Redo2 className="size-4" aria-hidden="true" />
+          <span className="hidden sm:inline">Redo</span>
         </Button>
         <Button variant="secondary" onClick={() => setResetOpen(true)} className="px-2 sm:px-3">
           <RotateCcw className="size-4" aria-hidden="true" />

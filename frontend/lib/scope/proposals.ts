@@ -25,10 +25,16 @@ function changeTypeFor(proposal: LegacyProposal): ChangeType {
 }
 
 function changeTypeForScope(change: ScopeChange): ChangeType {
+  if (change.kind) return change.kind;
   if (change.before.status === "Missing") return "addition";
   if (change.after.status === "Excluded") return "removal";
   if (change.conflict) return "contradiction";
   return "modification";
+}
+
+function proposedStatusForScope(change: ScopeChange): NodeStatus {
+  if (change.kind === "deferral") return "deferred";
+  return legacyStatusToNode(change.after.status);
 }
 
 function childTitle(project: Project, decisionKey: string | null, type: ScopeNode["type"]): string[] {
@@ -110,10 +116,12 @@ export function proposalFromScopeChange(
         quote: change.quote || change.title,
         targetNodeIds: [nodeId("decision", change.key)],
         before: `${legacyStatusLabel(change.before.status)}: ${change.before.value}`.slice(0, 800),
-        after: `${legacyStatusLabel(change.after.status)}: ${change.after.value}`.slice(0, 800),
+        after: `${change.kind === "deferral" ? "Deferred" : legacyStatusLabel(change.after.status)}: ${
+          change.after.value
+        }`.slice(0, 800),
         proposedType: "decision",
         proposedTitle: change.title,
-        proposedStatus: legacyStatusToNode(change.after.status),
+        proposedStatus: proposedStatusForScope(change),
         proposedKey: change.key,
       },
     ],

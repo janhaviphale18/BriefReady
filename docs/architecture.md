@@ -80,8 +80,11 @@ frontend/
     project.ts              Project factory and naming
     stages.ts               Stage readiness
     displayName.ts          Local display-name normalisation
-    store.ts                Zustand store (246 lines)
+    store.ts                Zustand store (232 lines)
     storeTypes.ts           Store interface and initial state
+    storeFlows.ts           Analyse and reply actions
+    storeHistory.ts         Undo and redo history helpers
+    search.ts               Graph search, filters and evidence-mode selection
   lib/storage/
     db.ts                   Dexie database: projects, meta
     repository.ts           Project list, read, save, delete
@@ -149,7 +152,7 @@ Normal AI requests never substitute a sample, rules result or cached response.
 3. AI proposals are validated against the reply through the same provider path. Rules proposals come from the deterministic engine.
 4. Each proposal contains a before/after status and value, the exact quote, a reason, warnings, conflict and prior-rejection flags, and an optional follow-up.
 5. The frontend converts the proposal into a change record with target node IDs and an impact summary. Everything starts pending.
-6. Accept, reject or defer is recorded with the display name and time. Accept applies the change, locates the new quote, updates node history and expands or removes template work.
+6. Accept, reject, clarify, defer or edit is recorded with the display name and time. Accept applies the change, locates the new quote, updates node history and expands or removes template work. Accepting while watching drift freezes the next immutable baseline.
 7. Accepting a change to an already approved decision returns it to `stated`; the card warns before the click and the decision needs approval again.
 8. Reading another reply is blocked while a proposal is pending, so proposals cannot be silently overwritten.
 
@@ -231,7 +234,7 @@ The receipt is generated deterministically from the live graph and the latest ba
 
 Returns `ok`, `aiConfigured`, `mode`, the primary and fallback providers, each provider's configured state and model names, `extraction`, `capabilities` (analysis, reply, scopeGraph, simulation, drift), the saved sample count and the current time. Keys are never returned.
 
-The API capability flags describe the backend. Round 3 graph, simulation and drift are client-side, so those flags stay false in rules mode even though the frontend still offers them.
+The flags describe the workflow, not whether a paid provider is configured. In rules mode, analysis and reply still work through the deterministic rules engine, while graph, simulation and drift run in the browser. The `attemptOrder` list is empty in rules mode.
 
 Errors use a consistent envelope:
 
@@ -275,8 +278,8 @@ On Vercel, set `AI_TIMEOUT_MS=15000` so the three-attempt cap fits inside the 12
 ## Testing
 
 - Backend Vitest: rules analysis, reply reading, validators, text utilities, route contracts, provider success/fallback/failure, invalid JSON, Zod rejection, timeouts, rate limiting, missing configuration and the no-mock failure path.
-- Frontend Vitest: quote location and verification, hedge and negation guards, graph invariants and cycles, template expansion, plan diffs, approval guards, proposal verdicts, baseline freeze and drift, receipt Markdown, export/import, legacy conversion, migration, API contracts, Round 2 store guards and Round 3 store actions.
-- Playwright: the Round 2 restaurant journey and the full Round 3 journey through paste, label, graph, simulate, reply, accept, baseline, drift and an axe serious/critical check.
+- Frontend Vitest: quote location and verification, hedge and negation guards, graph invariants and cycles, template expansion, plan diffs and source labels, graph search and evidence mode, change kinds including deferral, approval guards, proposal verdicts including clarify and edit, baseline freeze and drift, next-version freeze, undo and redo, receipt Markdown, export/import, legacy conversion, migration, API contracts, Round 2 store guards and Round 3 store actions.
+- Playwright: the Round 2 restaurant journey, the full Round 3 journey through paste, label, undo/redo, search, evidence mode, graph, simulate, reply, accept, baseline, drift, and a second Round 3 test for the judge-tour demo project, plus an axe serious/critical check.
 - Mocked provider tests are unit/integration tests. They do not prove a live external API call.
 - Typecheck, lint, the comment gate and the production build run for both projects.
 

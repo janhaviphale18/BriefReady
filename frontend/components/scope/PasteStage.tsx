@@ -13,6 +13,7 @@ export function PasteStage() {
   const setDraftRequest = useScopeStore((state) => state.setDraftRequest);
   const setDisplayName = useScopeStore((state) => state.setDisplayName);
   const analyse = useScopeStore((state) => state.analyse);
+  const startJudgeTour = useScopeStore((state) => state.startJudgeTour);
 
   const tooShort = draftRequest.trim().length < 20;
   const tooLong = draftRequest.length > 20000;
@@ -54,6 +55,18 @@ export function PasteStage() {
       </section>
 
       <aside className="space-y-4">
+        <section className="panel border-cobalt/25 bg-cobalt/5">
+          <h3 className="text-sm font-bold">Judge tour</h3>
+          <p className="mt-1 text-xs leading-relaxed text-ink/70">
+            Load a ready demo project and walk the stages left to right: label, graph search, two-plan compare, reply,
+            baseline and drift. Undo, redo and evidence mode are in the header and graph.
+          </p>
+          <Button onClick={() => void startJudgeTour()} disabled={analysing} className="mt-3 w-full">
+            {analysing ? <Spinner label="Loading the judge tour" /> : <Sparkles className="size-4" aria-hidden="true" />}
+            {analysing ? "" : "Start the judge tour"}
+          </Button>
+        </section>
+
         <section className="panel">
           <h3 className="text-sm font-bold">Try a sample</h3>
           <p className="mt-1 text-xs leading-relaxed text-ink/70">

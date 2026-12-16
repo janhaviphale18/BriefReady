@@ -60,4 +60,11 @@ describe("parallel build simulator", () => {
     const result = applyVariant(makeProject(), "node_missing", "a", "Asha", at);
     expect(result.error).toContain("no longer in the graph");
   });
+
+  it("labels each plan with its source so judges can tell templates from AI", () => {
+    const scenario = buildScenario(makeProject(), nodeId("decision", "booking"), at)!;
+    expect(scenario.planA.source).toBe("template");
+    expect(scenario.planB.source).toBe("template");
+    expect(scenario.origin).toBe("template");
+  });
 });

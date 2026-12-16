@@ -133,11 +133,14 @@ export interface OpenItem {
   reason: string;
 }
 
+export type ChangeKind = "addition" | "removal" | "modification" | "contradiction" | "deferral";
+
 export interface ScopeChange {
   id: string;
   key: string;
   decisionKey: string;
   title: string;
+  kind: ChangeKind;
   before: { status: Status; value: string; quote: string };
   after: { status: Status; value: string };
   quote: string;

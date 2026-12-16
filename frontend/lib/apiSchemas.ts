@@ -64,6 +64,7 @@ const scopeChangeSchema = z.object({
   key: z.string(),
   decisionKey: z.string(),
   title: z.string(),
+  kind: z.enum(["addition", "removal", "modification", "contradiction", "deferral"]).optional(),
   before: z.object({ status: z.enum(statuses), value: z.string(), quote: z.string() }),
   after: z.object({ status: z.enum(statuses), value: z.string() }),
   quote: z.string(),
