@@ -1,5 +1,20 @@
-import { analysisResponseSchema, errorResponseSchema, healthResponseSchema, replyContextSchema, replyResponseSchema } from "./apiSchemas";
-import type { AnalysisResponse, HealthResponse, Proposal, ReplyContext, ReplyResponse } from "./types";
+import {
+  analysisResponseSchema,
+  errorResponseSchema,
+  healthResponseSchema,
+  replyContextSchema,
+  replyResponseSchema,
+  simulateResponseSchema,
+} from "./apiSchemas";
+import type {
+  AnalysisResponse,
+  HealthResponse,
+  Proposal,
+  ReplyContext,
+  ReplyResponse,
+  SimulateContext,
+  SimulateResponse,
+} from "./types";
 
 export { analysisResponseSchema, healthResponseSchema } from "./apiSchemas";
 
@@ -81,6 +96,19 @@ export async function readReply(
   }
   const proposals: Proposal[] = parsed.data.proposals.map((proposal) => ({ ...proposal, verdict: "pending" }));
   return { ...parsed.data, proposals };
+}
+
+export async function simulateDecision(context: SimulateContext): Promise<SimulateResponse> {
+  const raw = await postJson("/api/simulate", context);
+  const parsed = simulateResponseSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new ApiError(
+      502,
+      "BAD_RESPONSE",
+      "The server returned an unexpected simulation. The template plans are still available.",
+    );
+  }
+  return parsed.data;
 }
 
 export async function fetchHealth(): Promise<HealthResponse> {

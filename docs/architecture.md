@@ -14,6 +14,7 @@ Browser
     /api/health
     /api/analyze
     /api/reply
+    /api/simulate
         |
         +--> deterministic rules engine (explicit rules mode and tests)
         |
@@ -69,7 +70,9 @@ frontend/
     templateGraph.ts        Deterministic template expansion
     templates.ts            Static 13-decision library (over the line cap by design)
     build.ts                Analysis response to project graph
-    simulate.ts             Plan A/B construction and choosing a variant
+    simulate.ts             Plan A/B construction, template diff and variant application
+    aiSimulate.ts           Compact AI context, AI response mapping and source labels
+    aiApply.ts              Applying a chosen AI plan without approving it
     changes.ts              Reply verdict application and child refresh
     proposals.ts            Reply proposal conversion and impact summary
     baseline.ts             Freeze, snapshot diff and receipt Markdown
@@ -80,9 +83,9 @@ frontend/
     project.ts              Project factory and naming
     stages.ts               Stage readiness
     displayName.ts          Local display-name normalisation
-    store.ts                Zustand store (232 lines)
+    store.ts                Zustand store (250 lines)
     storeTypes.ts           Store interface and initial state
-    storeFlows.ts           Analyse and reply actions
+    storeFlows.ts           Analyse, reply and simulate actions
     storeHistory.ts         Undo and redo history helpers
     search.ts               Graph search, filters and evidence-mode selection
   lib/storage/
@@ -158,7 +161,22 @@ Normal AI requests never substitute a sample, rules result or cached response.
 
 ## Simulation flow
 
-`buildScenario` takes one open decision with a template and builds two plans. Each plan lists deliverables, dependencies, technical decisions, questions, risks, constraints and acceptance tests. `applyVariant` replaces the existing decision node in place, records the chosen plan and proposes its deliverables. It never approves them. No hours, prices or dates are generated.
+The simulator sends one open decision plus a compact context to `POST /api/simulate`: the decision title and question, approved nodes as `agreed`, excluded nodes as `excluded`, and same-decision nodes as `related`. The route asks Gemini, with Groq as fallback, for two plans in a shared JSON schema and validates the shape with Zod. Each plan contains a title, deliverables with a required `linksTo`, dependencies, new decisions, questions, risks and acceptance tests.
+
+Code then enforces the semantic rules before anything reaches the browser:
+
+- Plan A and plan B name two different outcomes of the same decision.
+- Both plans share the same dependencies and new decisions.
+- Each plan has at least one deliverable the other does not have.
+- No excluded feature is reintroduced as a deliverable, dependency, question or new decision.
+- No agreed node is renamed, reopened or re-proposed; agreed links use the exact title.
+- Every deliverable links to the decision or a known requirement title.
+- A deliverable that appears in both plans has the same `linksTo` in both.
+- No hours, prices, currencies, dates, weekdays or deadlines appear.
+
+If semantic validation fails, the route runs the provider path once more with the validation errors in the prompt. If the second answer also fails, or both providers fail, the route returns `source: "template"`, `plans: null` and a notice instead of a 503. The frontend then shows the labelled template plans. A successful answer is mapped to a scenario with `origin: "ai"` and the label `From AI (provider, model)`. Counts and the shared/only-A/only-B diff are always computed by frontend code from the returned plans.
+
+`buildScenario` remains the deterministic template path, and `applyVariant` handles a chosen template plan. `applySimulatedPlan` applies a chosen AI plan: it replaces the decision detail, creates proposed deliverables and acceptance tests tagged for that plan, records the scenario and writes an admission. It never approves anything. A later simulation removes the previous plan's tagged nodes before adding the next one.
 
 ## Baseline and drift flow
 
@@ -179,6 +197,8 @@ The receipt is generated deterministically from the live graph and the latest ba
 - Approval must go through the approval path; the plain status setter rejects `approved`.
 - A proposal can only be decided once.
 - A reply cannot be read while a proposal is pending.
+- An AI plan that breaks a scope rule is retried once, then replaced by the labelled template plans.
+- A chosen AI plan proposes its deliverables and acceptance tests; it never approves them or changes agreed scope.
 - A project import is schema-validated before it can replace the open project.
 - A project save failure is visible to the user.
 - Rules and sample data are labelled at every layer: API notice, shell chip, receipt line and engine label.
@@ -230,11 +250,56 @@ The receipt is generated deterministically from the live graph and the latest ba
 }
 ```
 
+### `POST /api/simulate`
+
+```json
+{
+  "decision": { "id": "node_decision_booking", "key": "booking", "title": "Booking flow" },
+  "agreed": [{ "id": "node_statement_content", "title": "Content supplier" }],
+  "excluded": [{ "id": "node_exclusion_payment", "title": "Online payment" }],
+  "related": [{ "id": "node_requirement_style", "title": "Calm visual style" }]
+}
+```
+
+```json
+{
+  "source": "ai",
+  "engine": "gemini",
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "attempts": 1,
+  "plans": {
+    "planA": {
+      "title": "Hosted booking form with a manual reply",
+      "deliverables": [{ "title": "Booking request form", "linksTo": "Booking flow" }],
+      "dependencies": ["Content supplier"],
+      "newDecisions": ["Who replies to booking requests?"],
+      "questions": ["Who replies to booking requests?"],
+      "risks": ["The client may reply slowly."],
+      "acceptance": ["A visitor can send a booking request and sees a confirmation."]
+    },
+    "planB": {
+      "title": "Live slot picker with instant confirmation",
+      "deliverables": [{ "title": "Availability calendar", "linksTo": "Booking flow" }],
+      "dependencies": ["Content supplier"],
+      "newDecisions": ["Who replies to booking requests?"],
+      "questions": ["Who replies to booking requests?"],
+      "risks": ["The client may reply slowly."],
+      "acceptance": ["A visitor can pick a free slot and sees an instant confirmation."]
+    }
+  },
+  "notice": "Plans were generated from this scope and checked by code. Counts and the diff are computed here.",
+  "simulatedAt": "2026-12-16T10:10:00.000Z"
+}
+```
+
+On a template fallback the response is `200` with `source: "template"`, `engine: "rules"`, `plans: null` and a notice. The frontend then builds and labels the template plans.
+
 ### `GET /api/health`
 
 Returns `ok`, `aiConfigured`, `mode`, the primary and fallback providers, each provider's configured state and model names, `extraction`, `capabilities` (analysis, reply, scopeGraph, simulation, drift), the saved sample count and the current time. Keys are never returned.
 
-The flags describe the workflow, not whether a paid provider is configured. In rules mode, analysis and reply still work through the deterministic rules engine, while graph, simulation and drift run in the browser. The `attemptOrder` list is empty in rules mode.
+The flags describe the workflow, not whether a paid provider is configured. In rules mode, analysis and reply still work through the deterministic rules engine, and simulation returns the template fallback. Graph, baseline and drift are browser-side. The `attemptOrder` list is empty in rules mode.
 
 Errors use a consistent envelope:
 
@@ -277,9 +342,9 @@ On Vercel, set `AI_TIMEOUT_MS=15000` so the three-attempt cap fits inside the 12
 
 ## Testing
 
-- Backend Vitest: rules analysis, reply reading, validators, text utilities, route contracts, provider success/fallback/failure, invalid JSON, Zod rejection, timeouts, rate limiting, missing configuration and the no-mock failure path.
-- Frontend Vitest: quote location and verification, hedge and negation guards, graph invariants and cycles, template expansion, plan diffs and source labels, graph search and evidence mode, change kinds including deferral, approval guards, proposal verdicts including clarify and edit, baseline freeze and drift, next-version freeze, undo and redo, receipt Markdown, export/import, legacy conversion, migration, API contracts, Round 2 store guards and Round 3 store actions.
-- Playwright: the Round 2 restaurant journey, the full Round 3 journey through paste, label, undo/redo, search, evidence mode, graph, simulate, reply, accept, baseline, drift, and a second Round 3 test for the judge-tour demo project, plus an axe serious/critical check.
+- Backend Vitest: rules analysis, reply reading, validators, text utilities, route contracts, provider success/fallback/failure, invalid JSON, Zod rejection, timeouts, rate limiting, missing configuration, the no-mock failure path, simulation semantic rules and mocked Gemini/Groq simulation routes including a validation-error retry and template fallback.
+- Frontend Vitest: quote location and verification, hedge and negation guards, graph invariants and cycles, template expansion, plan diffs and source labels, AI plan mapping and application, provider and template source labels, simulation fallback, graph search and evidence mode, change kinds including deferral, approval guards, proposal verdicts including clarify and edit, baseline freeze and drift, next-version freeze, undo and redo, receipt Markdown, export/import, legacy conversion, migration, API contracts, Round 2 store guards and Round 3 store actions.
+- Playwright: the Round 2 restaurant journey, the full Round 3 journey through paste, label, undo/redo, search, evidence mode, graph, simulate, reply, accept, baseline, drift and a direct drift paste with quote and impact, and a second Round 3 test for the judge-tour demo project, plus an axe serious/critical check.
 - Mocked provider tests are unit/integration tests. They do not prove a live external API call.
 - Typecheck, lint, the comment gate and the production build run for both projects.
 

@@ -84,6 +84,44 @@ export const replyContextSchema = z.object({
   deferred: z.array(keyRefSchema).max(80).optional(),
 });
 
+const simulateRefSchema = z.object({
+  id: z.string().trim().min(1).max(80).optional(),
+  key: z.string().trim().min(1).max(60).optional(),
+  title: z.string().trim().min(1).max(160),
+});
+
+export const simulateRequestSchema = z.object({
+  decision: z.object({
+    id: z.string().trim().min(1).max(80),
+    key: z.string().trim().min(1).max(40).nullable().optional(),
+    title: z.string().trim().min(1).max(160),
+    question: z.string().trim().max(240).optional(),
+  }),
+  agreed: z.array(simulateRefSchema).max(40).default([]),
+  excluded: z.array(simulateRefSchema).max(40).default([]),
+  related: z.array(simulateRefSchema).max(40).default([]),
+});
+
+const simulateDeliverableSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  linksTo: z.string().trim().min(1).max(160),
+});
+
+const simulatePlanSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  deliverables: z.array(simulateDeliverableSchema).min(1).max(12),
+  dependencies: z.array(z.string().trim().min(1).max(120)).max(12),
+  newDecisions: z.array(z.string().trim().min(1).max(160)).max(8),
+  questions: z.array(z.string().trim().min(1).max(200)).max(8),
+  risks: z.array(z.string().trim().min(1).max(200)).max(8),
+  acceptance: z.array(z.string().trim().min(1).max(200)).min(1).max(8),
+});
+
+export const simulationDraftSchema = z.object({
+  planA: simulatePlanSchema,
+  planB: simulatePlanSchema,
+});
+
 export const analyzeRequestSchema = z.object({
   request: z.string().trim().min(20, "Add at least 20 characters.").max(20000, "Keep the request under 20000 characters."),
 });
@@ -110,3 +148,7 @@ export type AnalysisDraft = z.infer<typeof analysisDraftSchema>;
 export type ReplyDraft = z.infer<typeof replyDraftSchema>;
 export type AnalyzeRequest = z.infer<typeof analyzeRequestSchema>;
 export type ReplyRequest = z.infer<typeof replyRequestSchema>;
+export type SimulationDraft = z.infer<typeof simulationDraftSchema>;
+export type SimulationPlanDraft = SimulationDraft["planA"];
+export type SimulateRequest = z.infer<typeof simulateRequestSchema>;
+export type SimulateRef = z.infer<typeof simulateRefSchema>;

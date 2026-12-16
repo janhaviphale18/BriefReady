@@ -21,7 +21,7 @@ Round 3 has its own store, so the Round 2 workspace keeps working unchanged. Bot
 
 ## The three USPs
 
-1. **Find the fork before it becomes work.** One open decision becomes two parallel builds with deliverables, dependencies, risks and acceptance tests. The simulator invents no hours, prices or dates.
+1. **Find the fork before it becomes work.** One open decision becomes two parallel builds with deliverables, dependencies, new decisions, questions, risks and acceptance tests. AI plans are checked against the agreed, excluded and related scope, and fall back to templates when they break a rule. The simulator invents no hours, prices or dates.
 2. **A quote or it didn't happen.** AI proposes labels. Code checks that every quote exists in the source, rejects hedged or negated confirmation, and requires a named human approval for every change.
 3. **Leave with a receipt, then watch it move.** Freeze baseline v1 with an approval record. Later client replies become proposed changes. Drift shows exactly what moved since the freeze.
 
@@ -32,7 +32,7 @@ Round 3 has its own store, so the Round 2 workspace keeps working unchanged. Bot
 | Paste | Paste the request or a long email thread. Up to 20,000 characters. Three built-in samples, or one click for the judge tour demo project. Optional local approval name, default "This browser". |
 | Label | Every decision shows its status, origin, evidence and quote. Approve, exclude or edit. Open wording cannot be approved until it is replaced with the agreed answer. |
 | Graph | React Flow map of decisions, deliverables, acceptance tests and questions. Search, status filters, node list, focus, fit, minimap, evidence mode, node inspector, graph health and cycle detection. |
-| Simulate | Pick one open decision and compare Plan A and Plan B. Deliverables, dependencies, risks, acceptance tests and the diff in words. Each plan is labelled as template or AI. No prices or dates. |
+| Simulate | Pick one open decision and compare Plan A and Plan B. Gemini proposes two plans with deliverables, dependencies, new decisions, questions, risks and acceptance tests; Groq is the fallback. Code validates that the plans differ in one decision, keep agreed and excluded scope intact, link every deliverable, keep shared deliverables identical and never include hours, prices or dates. If AI is unavailable or a rule fails, the labelled template plans are shown. Counts and the diff are always computed in the browser. |
 | Reply | Paste the client reply. Each proposal quotes the reply and waits for accept, reject, clarify, defer or edit. A change to agreed scope warns that the decision must be approved again. |
 | Baseline | Freeze a version with a note, the local name and the time. Tabs: Receipt, Evidence, History, Export. A baseline is never edited; later work makes a new version. |
 | Drift | Compare the live graph with the latest baseline. Status, wording, evidence, added, removed and relation changes are listed with counts. Each client message is classified as an addition, removal, modification, contradiction or deferral, with its exact quote, and can be accepted, rejected, clarified, deferred or edited. Accepting after a freeze creates the next baseline version and keeps the old one. |
@@ -224,11 +224,12 @@ Playwright starts both servers with `LLM_MODE=rules`, so it needs no API key. Se
 |---|---|
 | `POST /api/analyze` | `{ request }` returns labelled requirements, vague terms, fork cards and a notice |
 | `POST /api/reply` | `{ request, reply, requirements }` returns proposals with quotes, warnings and follow-ups |
+| `POST /api/simulate` | `{ decision, agreed, excluded, related }` returns two validated AI plans, or `source: "template"` with `plans: null` for the browser's template fallback |
 | `GET /api/health` | Mode, provider configuration, extraction capability and saved sample count |
 
-Responses include `engine`, `provider`, `model`, `attempts`, `saved`, `sample` and `notice` so the interface can say which provider answered and whether a result is rule-based or a sample.
+Responses include `engine`, `provider`, `model`, `attempts`, `saved`, `sample` and `notice` so the interface can say which provider answered and whether a result is rule-based or a sample. Simulation responses add `source` and `plans`; successful plans are labelled `From AI (provider, model)` and fallback plans `From templates`.
 
-If every provider fails, the API returns `AI_UNAVAILABLE` and the user's text stays in the browser.
+If every provider fails on analysis or reply, the API returns `AI_UNAVAILABLE` and the user's text stays in the browser. Simulation is different: it returns a successful response with `source: "template"` and `plans: null`, so the simulator can show its labelled template plans instead of blocking the journey.
 
 ## Testing
 
@@ -247,11 +248,11 @@ $env:CI="1"
 npm --prefix frontend run test:e2e
 ```
 
-Coverage includes quote verification, hedge and negation guards, graph invariants and cycles, template expansion, plan diffs and source labels, graph search and evidence mode, change kinds including deferral, clarify and edit verdicts, next-version freeze, undo and redo, approval guards, baseline freeze and drift, export/import, legacy migration, storage, API contracts, Round 2 workflows, the full Round 3 journey, the judge-tour demo and an axe serious/critical check.
+Coverage includes quote verification, hedge and negation guards, graph invariants and cycles, template expansion, plan diffs and source labels, AI plan mapping, schema and semantic validation, provider fallback, validation-error retry, template fallback, applying AI plans, graph search and evidence mode, change kinds including deferral, clarify and edit verdicts, next-version freeze, undo and redo, approval guards, baseline freeze and drift, export/import, legacy migration, storage, API contracts, Round 2 workflows, the full Round 3 journey, the judge-tour demo and an axe serious/critical check.
 
 ## Privacy and security
 
-- The request and reply are sent to Gemini, or to Groq when Gemini fails, only when the user presses a check button.
+- The request, reply and compact simulation context are sent to Gemini, or to Groq when Gemini fails, only when the user presses a check, read or simulate action.
 - The server does not log request text and does not store it. Projects live in the browser's IndexedDB and are lost if site data is cleared.
 - API keys are read only by the backend.
 - Input size limits, request size limits, rate limiting and `helmet` headers are enabled.

@@ -1,6 +1,14 @@
 import type { ProposalDecision } from "./changes";
-import type { NodeStatus, Project, ScopeNode } from "./model";
+import type { NodeStatus, Project, Scenario, ScopeNode } from "./model";
 import type { Stage } from "./stages";
+
+export interface SimulationState {
+  decisionId: string;
+  scenario: Scenario | null;
+  source: "ai" | "template";
+  sourceLabel: string;
+  notice: string;
+}
 
 export interface ScopeStore {
   hydrated: boolean;
@@ -12,7 +20,9 @@ export interface ScopeStore {
   dismissedSuggestions: string[];
   analysing: boolean;
   reading: boolean;
+  simulating: boolean;
   saving: boolean;
+  simulation: SimulationState | null;
   error: string;
   notice: string;
   history: Project[];
@@ -25,6 +35,7 @@ export interface ScopeStore {
   dismissSuggestion: (id: string) => void;
   analyse: () => Promise<void>;
   readClientReply: () => Promise<void>;
+  simulate: (decisionId: string) => Promise<void>;
   decideProposal: (id: string, decision: ProposalDecision, patch?: { after?: string }) => void;
   choosePlan: (decisionId: string, tag: "a" | "b") => void;
   freeze: (note: string) => void;
@@ -53,7 +64,9 @@ export const initialState = {
   dismissedSuggestions: [] as string[],
   analysing: false,
   reading: false,
+  simulating: false,
   saving: false,
+  simulation: null as SimulationState | null,
   error: "",
   notice: "",
   history: [] as Project[],

@@ -114,7 +114,11 @@ Scope Reality Engine: an evidence-backed project graph, a one-decision Parallel 
 - Reply reconciliation now returns an explicit change kind: addition, removal, modification, contradiction or deferral, with the exact quote and offsets. Deferrals stay open instead of being settled.
 - Drift proposals offer accept, reject, clarify, defer and edit. An edited acceptance records the changed value and marks the proposal edited.
 - Accepting a change while watching drift freezes the next immutable baseline and keeps the earlier version.
-- Each simulator plan states whether it came from the template library, AI or the rules engine. Simulator plans remain template-based and call no model.
+- Each simulator plan states whether it came from AI or the template library. AI plans are labelled with the provider and model, and the simulator falls back to templates when a plan breaks a rule.
+- Added `POST /api/simulate`. Gemini is primary and Groq the fallback. Each of the two plans has deliverables with a required `linksTo`, dependencies, new decisions, questions, risks and acceptance tests.
+- Code rejects plans that name the same outcome, change dependencies or new decisions, add no unique deliverable, reintroduce an excluded feature, rename or reopen an agreed node, link a deliverable to an unknown item, link a shared deliverable differently, or include hours, prices or dates.
+- A failed semantic check is retried once with the validation errors in the prompt. A second failure, or both providers failing, returns `source: "template"` with `plans: null`, so the simulator shows its labelled template plans instead of an error.
+- A chosen AI plan replaces the decision detail, proposes its deliverables and acceptance tests tagged to that plan, records the scenario and writes an admission. It never approves anything, and re-simulating removes the earlier plan's nodes.
 - Added a one-click judge-tour demo project, a redo stack beside undo, and an evidence mode that shows only nodes with a verified quote. Search and filter logic moved into a tested helper.
 
 ## Verification record
@@ -123,13 +127,14 @@ From real output on 16 December 2026:
 
 - `npm run typecheck`: backend and frontend passing.
 - `npm run lint`: backend and frontend passing.
-- `npm run check:comments`: “No comments found in 164 source file(s).”
-- Backend Vitest: 12 files, 79 tests passing.
-- Frontend Vitest: 22 files, 139 tests passing.
+- `npm run check:comments`: “No comments found in 171 source file(s).”
+- Backend Vitest: 14 files, 100 tests passing.
+- Frontend Vitest: 23 files, 147 tests passing.
 - `npm run test:contract`: backend and frontend contract tests passing.
 - `npm run build`: backend `tsc` and frontend `next build` passing, `/scope` present.
-- Playwright: 3 tests passing in 23.9 s, including the axe serious/critical check.
+- Playwright: 3 tests passing in 22.4 s, including the axe serious/critical check and a direct drift paste.
 - Lighthouse scores from 15 December 2026 (accessibility 1.0, best practices 1.0, SEO 1.0 on `/`, `/workspace`, `/briefs` and all seven `/scope` stages) were not re-run after the remediation.
+- Live simulation calls to Gemini or Groq were not exercised in this environment. Plan mapping, provider failover, the validation-error retry and the template fallback are covered by mocked tests.
 
 ## Decisions
 

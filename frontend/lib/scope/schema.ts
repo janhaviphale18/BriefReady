@@ -134,6 +134,7 @@ export const planSchema = z.object({
   requirements: z.array(z.string().max(160)),
   dependencies: z.array(z.string().max(120)),
   technicalDecisions: z.array(z.string().max(160)),
+  newDecisions: z.array(z.string().max(160)).default([]),
   questions: z.array(z.string().max(200)),
   risks: z.array(z.string().max(200)),
   constraints: z.array(z.string().max(200)),
@@ -162,6 +163,7 @@ export const scenarioSchema = z.object({
   diff: scenarioDiffSchema,
   status: z.enum(scenarioStatuses),
   origin: z.enum(["ai", "template", "rules"]),
+  sourceLabel: z.string().max(120).default(""),
   createdAt: z.string().min(1),
 });
 

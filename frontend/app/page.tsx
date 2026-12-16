@@ -288,8 +288,8 @@ export default function HomePage() {
             <strong className="text-ink">BriefReady</strong> · A scope receipt for freelance web work. Not a contract.
           </p>
           <p className="max-w-xl leading-relaxed">
-            Requests are sent to Google Gemini or Groq only when you press Check the request or Read the reply.
-            Don&apos;t paste confidential or personal details. Briefs stay in this browser.
+            Requests are sent to Google Gemini or Groq only when you press Check the request, Read the reply, or open
+            Simulate. Don&apos;t paste confidential or personal details. Briefs stay in this browser.
           </p>
         </div>
       </footer>

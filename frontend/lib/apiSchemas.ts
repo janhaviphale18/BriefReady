@@ -157,6 +157,27 @@ export const replyResponseSchema = z.object({
   readAt: z.string(),
 });
 
+const simulatedPlanSchema = z.object({
+  title: z.string(),
+  deliverables: z.array(z.object({ title: z.string(), linksTo: z.string() })),
+  dependencies: z.array(z.string()),
+  newDecisions: z.array(z.string()),
+  questions: z.array(z.string()),
+  risks: z.array(z.string()),
+  acceptance: z.array(z.string()),
+});
+
+export const simulateResponseSchema = z.object({
+  source: z.enum(["ai", "template"]),
+  engine: engineSchema,
+  provider: engineSchema,
+  model: z.string().optional(),
+  attempts: z.number().int().nonnegative(),
+  plans: z.object({ planA: simulatedPlanSchema, planB: simulatedPlanSchema }).nullable(),
+  notice: z.string(),
+  simulatedAt: z.string(),
+});
+
 export const errorResponseSchema = z.object({
   error: z.object({
     code: z.string(),

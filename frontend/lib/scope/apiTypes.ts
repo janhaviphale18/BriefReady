@@ -64,3 +64,47 @@ export interface ReplyContext {
   exclusions?: Array<string | { key: string; title?: string }>;
   deferred?: Array<string | { key: string; title?: string }>;
 }
+
+export interface SimulateRef {
+  id?: string;
+  key?: string;
+  title: string;
+}
+
+export interface SimulateContext {
+  decision: {
+    id: string;
+    key?: string | null;
+    title: string;
+    question?: string;
+  };
+  agreed: SimulateRef[];
+  excluded: SimulateRef[];
+  related: SimulateRef[];
+}
+
+export interface SimulatedDeliverable {
+  title: string;
+  linksTo: string;
+}
+
+export interface SimulatedPlan {
+  title: string;
+  deliverables: SimulatedDeliverable[];
+  dependencies: string[];
+  newDecisions: string[];
+  questions: string[];
+  risks: string[];
+  acceptance: string[];
+}
+
+export interface SimulateResponse {
+  source: "ai" | "template";
+  engine: Engine;
+  provider: Engine;
+  model?: string;
+  attempts: number;
+  plans: { planA: SimulatedPlan; planB: SimulatedPlan } | null;
+  notice: string;
+  simulatedAt: string;
+}

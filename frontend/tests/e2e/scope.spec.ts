@@ -49,6 +49,12 @@ test("scope request becomes a labelled graph, a baseline and drift", async ({ pa
     await expect(page.getByText("Accept change", { exact: true }).first()).toBeVisible();
     await page.getByRole("button", { name: "Accept change", exact: true }).first().click();
     await expect(page.getByText("Change accepted.", { exact: true })).toBeVisible();
+    for (let index = 0; index < 4; index += 1) {
+      const reject = page.getByRole("button", { name: "Reject", exact: true });
+      if ((await reject.count()) === 0) break;
+      await reject.first().click();
+      await expect(page.getByText("Change rejected.", { exact: true })).toBeVisible();
+    }
   });
 
   await test.step("freeze a baseline and read the receipt", async () => {
@@ -64,6 +70,16 @@ test("scope request becomes a labelled graph, a baseline and drift", async ({ pa
     await page.getByRole("button", { name: "Watch for drift", exact: true }).click();
     await expect(page.getByText("Drift since baseline v1", { exact: false })).toBeVisible();
     await expect(page.getByText("The live graph matches the frozen baseline exactly", { exact: false })).toBeVisible();
+  });
+
+  await test.step("paste a new client message directly in drift", async () => {
+    await page.getByLabel("Paste the new client message").fill("The site should go live in April.");
+    await page.getByRole("button", { name: "Read the reply", exact: true }).click();
+    await expect(page.getByText(/pending change/).first()).toBeVisible();
+    await expect(
+      page.locator("blockquote").filter({ hasText: "The site should go live in April." }).first(),
+    ).toBeVisible();
+    await expect(page.locator(".chip").filter({ hasText: "Still open:" }).first()).toBeVisible();
   });
 
   await test.step("pass the serious accessibility checks", async () => {

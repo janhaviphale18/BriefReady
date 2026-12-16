@@ -2,12 +2,13 @@
 
 ## Where AI is used
 
-BriefReady uses Google Gemini as its primary AI provider and Groq as an automatic secondary provider for two tasks:
+BriefReady uses Google Gemini as its primary AI provider and Groq as an automatic secondary provider for three tasks:
 
 1. **Request analysis.** Label the client's request as Confirmed, Unclear, Missing or Excluded and propose an exact supporting quote.
 2. **Reply reading.** Compare the client's reply with the current decisions and propose changes with an exact quote, a reason and any warnings.
+3. **Parallel build simulation.** Propose two plans for one open decision, each with deliverables, dependencies, new decisions, questions, risks and acceptance tests.
 
-AI does not choose the final scope. It proposes. The freelancer approves, edits or rejects every proposal.
+AI does not choose the final scope. It proposes. The freelancer approves, edits or rejects every proposal, and choosing a simulated plan only proposes its work.
 
 ## Models and provider flow
 
@@ -18,7 +19,7 @@ The backend defaults to:
 - Secondary provider: Groq
 - Groq model: `openai/gpt-oss-20b`
 
-Provider selection is configurable with `AI_PRIMARY_PROVIDER`, `AI_FALLBACK_PROVIDER`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` and `GROQ_MODEL`. At most three calls are made: the primary provider once, then the fallback provider twice. If Gemini fails, the same request is sent to Groq. Model availability and free-tier limits can differ by account and region and are controlled by the external providers.
+Provider selection is configurable with `AI_PRIMARY_PROVIDER`, `AI_FALLBACK_PROVIDER`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` and `GROQ_MODEL`. For analysis and reply, at most three calls are made: the primary provider once, then the fallback provider twice. Simulation can double that, because a semantic failure triggers one more run of the same provider path with the validation errors. If Gemini fails, the same request is sent to Groq. Model availability and free-tier limits can differ by account and region and are controlled by the external providers.
 
 Groq is optional. If `GROQ_API_KEY` is absent, Gemini-only mode keeps working. If Gemini is not configured and Groq is, Groq is used. If neither provider is configured, `LLM_MODE=auto` uses the labelled rules engine. `LLM_MODE=gemini` forces the AI path for legacy setups and returns an honest error when no provider is configured.
 
@@ -28,11 +29,13 @@ For analysis, the request text is sent to Google Gemini, and to Groq only if Gem
 
 For reply reading, the original request, the client reply and a short summary of the current decisions (decision key, status and value) are sent to the active provider.
 
+For simulation, a compact context is sent: the one open decision with its key, title and question; up to twenty approved node titles as `agreed`; up to twenty excluded node titles as `excluded`; and up to twenty same-decision node titles as `related`. Quotes, message history and the full project are not sent.
+
 The app does not send saved briefs, browser history, account data or files. There are no accounts.
 
 The input carries this warning:
 
-> Your text is sent to Google Gemini or Groq only when you press check. Don't paste confidential or personal details.
+> Your text is sent to Google Gemini or Groq only when you press check, read or open Simulate. Don't paste confidential or personal details.
 
 ## What is not sent
 
@@ -57,26 +60,31 @@ The model's JSON is parsed and validated with Zod. It then passes deterministic 
 - A proposal that returns after an earlier rejection is flagged.
 - A bare “yes” produces no proposals.
 
+Simulation plans pass a separate deterministic check after Zod. The two plans must name different outcomes of the same decision and share the same dependencies and new decisions. Each plan needs at least one deliverable the other lacks. No excluded feature may be reintroduced as a deliverable, dependency, question or new decision. No agreed node may be renamed, reopened or re-proposed, and agreed links must use the exact title. Every deliverable must link to the decision or a known requirement title, and a deliverable that appears in both plans must link to the same place. Hours, prices, currencies, dates, weekdays and deadlines are rejected. Counts and the shared/only-A/only-B diff are computed by code, never by the model.
+
 These checks catch fabricated quotes and unsupported confirmation. They do not prove that the model understood the client's intent. A quote can be real and still be interpreted badly. That is why the human verdict is mandatory.
 
 ## Rules mode
 
-When no AI provider is configured, or when `LLM_MODE=rules` is set, the API uses a deterministic rules engine. The UI labels the result as rule-based, not AI.
+When no AI provider is configured, or when `LLM_MODE=rules` is set, the API uses a deterministic rules engine. The UI labels the result as rule-based, not AI. In rules mode, `/api/simulate` returns `source: "template"` without calling a provider, and the simulator shows the decision-library plans labelled `From templates`.
 
 In explicit rules mode, the three built-in samples can return a saved rule-based result. That result is labelled as a saved sample, not a fresh AI call.
 
 Normal AI requests never fall back to rules, samples, mocks or cached results. If both Gemini and Groq fail, the API returns `AI_UNAVAILABLE`, keeps the user's text and offers a retry or manual editing.
+
+Simulation is the one exception. If the plans fail the semantic check, the route makes one more provider attempt with the validation errors in the prompt. If that answer also fails, or both providers fail, `/api/simulate` returns `source: "template"` with `plans: null` instead of an error. The simulator then shows its own decision-library plans, labelled `From templates`, so the journey is not blocked. A successful answer is labelled `From AI (provider, model)`.
 
 Rules mode is intentionally conservative. It is useful for local demos, tests and offline use. It does not understand arbitrary language as well as a model.
 
 ## Failure behaviour
 
 - Each model attempt has a timeout, 25 seconds by default.
-- The API makes at most three attempts: the primary provider once, then the fallback provider twice.
+- The API makes at most three attempts for analysis and reply: the primary provider once, then the fallback provider twice. Simulation can make up to two such runs, the second carrying the semantic validation errors.
 - Temporary 408/425/429/500/502/503/504 responses, timeouts and network failures are retried with exponential backoff, jitter and `Retry-After` support. Permanent authentication, configuration and schema failures are not retried indefinitely.
 - Invalid JSON and failed Zod validation are recorded as failures and never presented as a successful analysis.
 - Both providers receive the same prompts and expected JSON structure. The complete structure is enforced by the existing Zod schema after parsing.
 - If both providers fail, the user's text is kept and the UI offers a retry or manual editing.
+- Simulation never blocks the journey. A failed or invalid answer returns the template fallback with an honest notice instead of a success claim.
 - No failure message claims that a failed AI call succeeded, and no sample is substituted for a normal AI request.
 
 ## Human responsibility
@@ -110,4 +118,4 @@ These are not current features:
 
 ## Verification
 
-Backend tests cover quote validation, hedge and negation rules, the required demo statuses, conflicts, bare affirmation, saved-sample labels, route contracts, provider success and fallback, invalid JSON, Zod rejection, timeouts, rate limiting, missing configuration, provider metadata and the no-mock failure path. Frontend tests cover deterministic ranking, checklist blockers, ledger entries, provider labels, API schemas, brief generation and the store's pending-proposal guard. Mocked provider tests do not prove a live external API call.
+Backend tests cover quote validation, hedge and negation rules, the required demo statuses, conflicts, bare affirmation, saved-sample labels, route contracts, provider success and fallback, invalid JSON, Zod rejection, timeouts, rate limiting, missing configuration, provider metadata and the no-mock failure path. They also cover every simulation semantic rule and mocked Gemini/Groq simulation routes, including the validation-error retry and the template fallback. Frontend tests cover deterministic ranking, checklist blockers, ledger entries, provider labels, API schemas, brief generation, the store's pending-proposal guard, AI plan mapping, code-computed plan diffs and applying a chosen AI plan without approving it. Mocked provider tests do not prove a live external API call.

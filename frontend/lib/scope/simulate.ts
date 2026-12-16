@@ -69,6 +69,7 @@ export function buildPlan(project: Project, template: DecisionTemplate, tag: "a"
     requirements: [template.question],
     dependencies: dependencyTitles,
     technicalDecisions: template.dependsOn.map((key) => `Reuse the ${key} decision`),
+    newDecisions: template.dependsOn.map((key) => `The ${key} decision must be settled.`),
     questions: openDependencies.map((title) => `Can ${title.toLowerCase()} be settled before this build starts?`),
     risks: openDependencies.map((title) => `${title} is still open, so this plan may change.`),
     constraints: project.nodes
@@ -78,7 +79,7 @@ export function buildPlan(project: Project, template: DecisionTemplate, tag: "a"
   };
 }
 
-export function scenarioDiff(planA: Plan, planB: Plan, project: Project, template: DecisionTemplate): ScenarioDiff {
+export function scenarioDiff(planA: Plan, planB: Plan, project: Project): ScenarioDiff {
   const shared = approvedTitles(project).filter(
     (title) => !planA.deliverables.includes(title) && !planB.deliverables.includes(title),
   );
@@ -87,7 +88,7 @@ export function scenarioDiff(planA: Plan, planB: Plan, project: Project, templat
     onlyA: planA.deliverables.filter((item) => !planB.deliverables.includes(item)),
     onlyB: planB.deliverables.filter((item) => !planA.deliverables.includes(item)),
     changedDependencies: [...new Set([...planA.dependencies, ...planB.dependencies])],
-    newDecisions: template.dependsOn.map((key) => `The ${key} decision must be settled.`),
+    newDecisions: [...new Set([...planA.newDecisions, ...planB.newDecisions])],
     newQuestions: [...new Set([...planA.questions, ...planB.questions])],
     newRisks: [...new Set([...planA.risks, ...planB.risks])],
     newAcceptance: [...new Set([...planA.acceptance, ...planB.acceptance])],
@@ -110,16 +111,18 @@ export function buildScenario(project: Project, decisionId: string, at: string):
     valueB: planB.value,
     planA,
     planB,
-    diff: scenarioDiff(planA, planB, project, template),
+    diff: scenarioDiff(planA, planB, project),
     status: "draft",
     origin: "template",
+    sourceLabel: "From templates",
     createdAt: at,
   };
 }
 
-function removable(node: ScopeNode, decisionKey: string): boolean {
+export function removableForDecision(node: ScopeNode, decisionKey: string): boolean {
   if (node.decisionKey !== decisionKey) return false;
   if (node.type !== "deliverable" && node.type !== "acceptance") return false;
+  if (node.scenarioTag === "a" || node.scenarioTag === "b") return true;
   return node.origin === "template" && (node.status === "proposed" || node.status === "open");
 }
 
@@ -141,7 +144,7 @@ export function applyVariant(
   if (!scenario) return { project, error: "The two plans could not be built." };
 
   const removedIds = new Set(
-    project.nodes.filter((node) => removable(node, decision.decisionKey ?? "")).map((node) => node.id),
+    project.nodes.filter((node) => removableForDecision(node, decision.decisionKey ?? "")).map((node) => node.id),
   );
   const keptNodes = project.nodes.filter((node) => !removedIds.has(node.id));
   const keptEdges = project.edges.filter((edge) => !removedIds.has(edge.from) && !removedIds.has(edge.to));

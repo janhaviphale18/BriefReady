@@ -25,7 +25,7 @@ Seven stages on `/scope`:
 | Paste | Paste the request or a long email thread. Optional local display name, default “This browser”. Three built-in samples. |
 | Label | Every decision shows status, origin, evidence and quote. Approve, exclude or edit. An open decision cannot be approved until its wording is replaced with the agreed answer. |
 | Graph | React Flow map of decisions, deliverables, acceptance tests, assumptions and questions. Node inspector, graph health, dependency cycles and unsupported-approval checks. |
-| Simulate | Pick one open decision and compare Plan A and Plan B by deliverables, dependencies, risks and acceptance tests. Each plan is labelled template or AI. No hours, prices or dates are invented. |
+| Simulate | Pick one open decision and compare Plan A and Plan B. Gemini proposes two plans with deliverables, dependencies, new decisions, questions, risks and acceptance tests; Groq is the fallback. Code validates that the plans differ in one decision, keep agreed and excluded scope intact, link every deliverable, keep shared deliverables identical and never include hours, prices or dates. A failed answer falls back to the labelled template plans. Counts and the diff are computed by code. |
 | Reply | Paste the client reply. Each proposal quotes the reply and waits for accept, reject, clarify, defer or edit. A change to already-agreed scope warns that the decision must be approved again. |
 | Baseline | Freeze a version with a note, the local name and the time. Tabs: Receipt, Evidence, History, Export. A frozen baseline is never edited; later work makes a new version. |
 | Drift | Compare the live graph with the latest baseline. Status, wording, evidence, added, removed and relation changes are listed with counts. Each client change is classified as an addition, removal, modification, contradiction or deferral with its exact quote, and each can be accepted, rejected, clarified, deferred or edited. Accepting after a freeze creates the next version and keeps the old one. |
@@ -69,7 +69,7 @@ Exact rules-mode values, quotes, proposal order and the full drift list are in [
 - A manual-exclusion guard: excluding a decision yourself survives later replies and simulator runs. A client exclusion can still be reopened through an explicit, warned change.
 - Dismissible template suggestions under the exact heading "Suggested questions — not yet requested by client"; they are never counted as client scope.
 - An evidence-backed graph built in the browser from the API response plus the static decision library, with search, status filters, evidence mode, a node list, focus/fit controls, and undo and redo.
-- A one-decision Parallel Build Simulator that produces plan deliverables, dependencies, risks and acceptance tests without inventing hours, prices or dates, and labels each plan as template or AI.
+- A one-decision Parallel Build Simulator that asks Gemini, with Groq fallback, for two plans with deliverables, dependencies, new decisions, questions, risks and acceptance tests. Code rejects plans that reopen agreed or excluded scope, miss a link, disagree on a shared deliverable, differ outside one decision, or include hours, prices or dates. One retry carries the validation error back to the provider; otherwise the labelled template plans are shown. Counts and the diff are computed in code.
 - Immutable baselines with a parent version, approval record, changelog and audit entry.
 - A receipt generated deterministically from the live graph plus the latest baseline.
 - A Scope Drift Radar that always compares against the latest baseline, never a client clock, classifies every change and offers accept, reject, clarify, defer and edit. Accepting after a freeze writes the next immutable version.
@@ -93,6 +93,7 @@ Exact rules-mode values, quotes, proposal order and the full drift list are in [
 - Approval must go through the approval path; a plain status setter rejects `approved`.
 - Dependency cycles, missing endpoints, excluded producers, unsupported approvals and approved inferences are reported by graph health.
 - A reply cannot be read while another change is still pending.
+- An AI plan must differ in exactly one decision, keep agreed and excluded scope intact, link every deliverable, keep shared deliverables identical and avoid hours, prices and dates. A failure is retried once, then replaced by the labelled template plans.
 - A project import is schema-validated before it can replace the open project.
 - A save failure is shown, never silent.
 
@@ -102,7 +103,8 @@ Exact rules-mode values, quotes, proposal order and the full drift list are in [
 - At most three model calls. Temporary responses, timeouts and network failures retry with bounded backoff and `Retry-After` support. Permanent failures move to the next provider.
 - Invalid JSON or a Zod failure is a failed attempt, never a success.
 - A failed analysis keeps the request text. A failed reply keeps the reply text.
-- If both providers fail, the API returns `AI_UNAVAILABLE`. It does not substitute a sample or a rules result.
+- If both providers fail, analysis and reply return `AI_UNAVAILABLE` and do not substitute a sample or a rules result.
+- Simulation does not block the journey. If both providers fail or the second answer still breaks a scope rule, `/api/simulate` returns `source: "template"` with the template plans instead of a 503.
 - Rules mode is a deterministic fallback and is always labelled “Rules engine · limited extraction” or “Sample request · rules engine”.
 - The frontend API client has a 110-second overall timeout, inside the 120-second Vercel function limit.
 
@@ -121,24 +123,25 @@ CI=1 npm --prefix frontend run test:e2e
 
 At the time of writing, from real output on 16 December 2026:
 
-- Backend Vitest: 12 files, 79 tests passing.
-- Frontend Vitest: 22 files, 139 tests passing.
-- Playwright: 3 journeys passing in 23.9 s (`demo.spec.ts`, `scope.spec.ts`), including the axe serious/critical check.
+- Backend Vitest: 14 files, 100 tests passing.
+- Frontend Vitest: 23 files, 147 tests passing.
+- Playwright: 3 journeys passing in 22.4 s (`demo.spec.ts`, `scope.spec.ts`), including the axe serious/critical check and a direct drift paste.
 - Typecheck: backend and frontend passing.
 - ESLint: backend and frontend passing.
-- Comment gate: “No comments found in 164 source file(s).”
+- Comment gate: “No comments found in 171 source file(s).”
 - Production build: backend `tsc` and frontend `next build` passing, with `/scope` in the route list.
 - Lighthouse scores of accessibility 1.0, best practices 1.0 and SEO 1.0 were recorded on 15 December 2026 on `/`, `/workspace`, `/briefs` and every `/scope` stage. They were not re-run after the Round 3 remediation; the Playwright axe serious/critical check does pass on the changed scope journey.
 
-The Playwright Round 3 journey covers paste, label, approve a stated decision, undo and redo, graph search, evidence mode, simulate, read the demo reply, accept a change, freeze a baseline, open drift and an axe serious/critical check. A second scope test covers the judge-tour demo project. The Round 2 journey covers the restaurant sample through the saved brief.
+The Playwright Round 3 journey covers paste, label, approve a stated decision, undo and redo, graph search, evidence mode, simulate, read the demo reply, accept one change, reject the rest, freeze a baseline, open drift, paste a new client message directly in drift, check the exact quote and impact chip, and run an axe serious/critical check. A second scope test covers the judge-tour demo project. The Round 2 journey covers the restaurant sample through the saved brief.
 
-Live Gemini calls were exercised in a browser against the configured model. A rules-mode backend was used for the deterministic benchmark answers. Contract and provider tests use mocks; they do not prove a live external call.
+Live Gemini calls were exercised in a browser against the configured model for request analysis. Live simulation calls were not exercised. A rules-mode backend was used for the deterministic benchmark answers and the Playwright journeys. Contract and provider tests use mocks; they do not prove a live external call.
 
 ## Not verified
 
 - **No deployment was performed.** No Vercel credentials were available. No live URL is claimed. The exact manual steps are in [deployment.md](deployment.md).
 - AI extraction accuracy has not been measured on a held-back labelled set. No precision or recall number is claimed. Rules-mode outputs are a reproducibility check, not an accuracy claim.
 - Live Groq fallback was not exercised with a real key in this build environment; it is covered by mocked provider and route tests.
+- Live `/api/simulate` calls to Gemini or Groq were not exercised. Plan mapping, provider failover, the validation-error retry and template fallback are covered by mocked backend and frontend tests.
 - Vercel function duration and timeout behaviour were not measured on Vercel.
 - Real client data was not used. Samples and the restaurant request are fictional.
 - Screen-reader testing beyond axe automated checks was not performed.

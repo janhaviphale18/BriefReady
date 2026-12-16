@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Check, CircleSlash, GitFork, Scale } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { buildScenario, impactSummary, simulatableDecisions } from "@/lib/scope/simulate";
@@ -9,16 +9,26 @@ import type { Plan } from "@/lib/scope/model";
 import { nowIso } from "@/lib/scope/project";
 import { useScopeStore } from "@/lib/scope/store";
 
-function PlanCard({ tag, plan, chosen, decisionId }: { tag: "A" | "B"; plan: Plan; chosen: boolean; decisionId: string }) {
+function PlanCard({
+  tag,
+  plan,
+  chosen,
+  decisionId,
+  sourceLabel,
+}: {
+  tag: "A" | "B";
+  plan: Plan;
+  chosen: boolean;
+  decisionId: string;
+  sourceLabel: string;
+}) {
   const choosePlan = useScopeStore((state) => state.choosePlan);
   return (
     <article className={`panel flex flex-col gap-3 border-t-4 ${tag === "A" ? "border-t-cobalt" : "border-t-confirmed"}`}>
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink/70">Plan {tag}</p>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ink/50">
-            {plan.source === "template" ? "From templates" : plan.source === "ai" ? "From AI" : "From rules"}
-          </p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ink/50">{sourceLabel}</p>
           <h3 className="mt-1 text-xl font-extrabold tracking-[-0.03em]">{plan.value}</h3>
         </div>
         {chosen && (
@@ -40,6 +50,16 @@ function PlanCard({ tag, plan, chosen, decisionId }: { tag: "A" | "B"; plan: Pla
         <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/70">Dependencies</p>
         <p className="mt-1 text-sm text-ink/70">{plan.dependencies.length > 0 ? plan.dependencies.join(", ") : "None."}</p>
       </div>
+      {plan.newDecisions.length > 0 && (
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/70">New decisions</p>
+          <ul className="mt-1 space-y-0.5 text-sm">
+            {plan.newDecisions.map((item) => (
+              <li key={item}>• {item}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div>
         <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/70">Acceptance</p>
         <ul className="mt-1 space-y-0.5 text-sm">
@@ -69,6 +89,9 @@ function PlanCard({ tag, plan, chosen, decisionId }: { tag: "A" | "B"; plan: Pla
 export function SimulateStage() {
   const project = useScopeStore((state) => state.project);
   const setStage = useScopeStore((state) => state.setStage);
+  const simulate = useScopeStore((state) => state.simulate);
+  const simulating = useScopeStore((state) => state.simulating);
+  const simulation = useScopeStore((state) => state.simulation);
   const candidates = useMemo(
     () => (project ? simulatableDecisions(project).filter((node) => node.decisionKey !== null) : []),
     [project],
@@ -78,9 +101,17 @@ export function SimulateStage() {
     [project],
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const decision = useMemo(
+    () => candidates.find((node) => node.id === selectedId) ?? candidates[0],
+    [candidates, selectedId],
+  );
+  const decisionId = decision?.id;
+
+  useEffect(() => {
+    if (decisionId) void simulate(decisionId);
+  }, [decisionId, simulate]);
 
   if (!project) return null;
-  const decision = candidates.find((node) => node.id === selectedId) ?? candidates[0];
   if (!decision) {
     return (
       <div className="panel space-y-3">
@@ -93,10 +124,14 @@ export function SimulateStage() {
     );
   }
 
-  const scenario = buildScenario(project, decision.id, nowIso());
+  const aiScenario =
+    simulation?.decisionId === decision.id && simulation.source === "ai" ? simulation.scenario : null;
+  const scenario = aiScenario ?? buildScenario(project, decision.id, nowIso());
   if (!scenario) return null;
   const recorded = project.scenarios.find((item) => item.decisionId === decision.id);
   const diff = scenario.diff;
+  const sourceLabel = scenario.sourceLabel || (scenario.origin === "template" ? "From templates" : "From AI");
+  const aiUnavailable = !simulating && simulation?.decisionId === decision.id && simulation.source === "template";
 
   return (
     <div className="space-y-4">
@@ -137,15 +172,36 @@ export function SimulateStage() {
         )}
         <p className="mt-3 flex items-start gap-2 rounded-lg border border-ink/10 bg-fog px-3 py-2 text-xs leading-relaxed text-ink/70">
           <GitFork className="mt-0.5 size-4 shrink-0 text-cobalt" aria-hidden="true" />
-          These plans are generated from the BriefReady decision library. No AI call is made here, and no hours, prices
-          or dates are invented. Impact is shown as deliverables, dependencies, questions and acceptance tests:{" "}
+          {simulating
+            ? "Checking whether AI plans are available. The validated template plans are shown meanwhile."
+            : scenario.origin === "ai"
+              ? "These plans came from the AI provider and were checked by code."
+              : simulation
+                ? "AI plans are unavailable, so these plans come from the BriefReady decision library."
+                : "The template plans are shown while AI plans are checked."}{" "}
+          Counts and the diff are computed here, and no hours, prices or dates are invented. Impact:{" "}
           {impactSummary(scenario)}.
         </p>
+        {aiUnavailable && (
+          <p className="mt-1.5 text-[11px] font-semibold text-ink/60">{simulation?.notice}</p>
+        )}
       </section>
 
       <div className="grid gap-3 lg:grid-cols-2">
-        <PlanCard tag="A" plan={scenario.planA} chosen={recorded?.status === "chosen_a"} decisionId={decision.id} />
-        <PlanCard tag="B" plan={scenario.planB} chosen={recorded?.status === "chosen_b"} decisionId={decision.id} />
+        <PlanCard
+          tag="A"
+          plan={scenario.planA}
+          chosen={recorded?.status === "chosen_a"}
+          decisionId={decision.id}
+          sourceLabel={sourceLabel}
+        />
+        <PlanCard
+          tag="B"
+          plan={scenario.planB}
+          chosen={recorded?.status === "chosen_b"}
+          decisionId={decision.id}
+          sourceLabel={sourceLabel}
+        />
       </div>
 
       <section className="panel">

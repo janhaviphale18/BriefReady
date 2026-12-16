@@ -11,9 +11,10 @@ import { refreshEvidenceInProject } from "./flows";
 import { approveNode, setNodeStatus, updateNode } from "./graphMutations";
 import type { Project } from "./model";
 import { nowIso } from "./project";
+import { applySimulatedPlan } from "./aiApply";
 import { applyVariant } from "./simulate";
 import { stageReady } from "./stages";
-import { runAnalyse, runReadReply } from "./storeFlows";
+import { runAnalyse, runReadReply, runSimulate } from "./storeFlows";
 import { pushHistory, redoState, undoState } from "./storeHistory";
 import { initialState, type ScopeStore } from "./storeTypes";
 
@@ -64,6 +65,7 @@ export const useScopeStore = create<ScopeStore>()(
         },
         analyse: () => runAnalyse({ set, get, persistProject: () => get().persistProject() }),
         readClientReply: () => runReadReply({ set, get, persistProject: () => get().persistProject() }),
+        simulate: (decisionId) => runSimulate({ set, get, persistProject: () => get().persistProject() }, decisionId),
         decideProposal: (id, decision, patch) => {
           const project = get().project;
           if (!project) return;
@@ -99,6 +101,21 @@ export const useScopeStore = create<ScopeStore>()(
         choosePlan: (decisionId, tag) => {
           const project = get().project;
           if (!project) return;
+          const simulation = get().simulation;
+          if (simulation?.decisionId === decisionId && simulation.scenario && simulation.source === "ai") {
+            const plan = tag === "a" ? simulation.scenario.planA : simulation.scenario.planB;
+            const result = applySimulatedPlan(
+              project,
+              decisionId,
+              tag,
+              plan,
+              get().displayName,
+              nowIso(),
+              simulation.scenario,
+            );
+            commitResult(result, `Plan ${tag.toUpperCase()} recorded. Its deliverables are proposed, not approved.`);
+            return;
+          }
           const result = applyVariant(project, decisionId, tag, get().displayName, nowIso());
           commitResult(result, `Plan ${tag.toUpperCase()} recorded. Its deliverables are proposed, not approved.`);
         },
@@ -116,7 +133,7 @@ export const useScopeStore = create<ScopeStore>()(
             set({ error: "That project is no longer in this browser." });
             return;
           }
-          set({ project, stage: "graph", history: [], future: [], error: "", notice: "Project opened." });
+          set({ project, stage: "graph", history: [], future: [], error: "", notice: "Project opened.", simulation: null });
         },
         replaceProject: (project) => {
           set({
@@ -127,6 +144,7 @@ export const useScopeStore = create<ScopeStore>()(
             future: [],
             error: "",
             notice: `Imported ${project.name}.`,
+            simulation: null,
           });
           void get().persistProject();
         },

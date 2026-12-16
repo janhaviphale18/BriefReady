@@ -109,3 +109,34 @@ export const replyJsonSchema = {
   },
   required: ["proposals"],
 };
+
+const simulatedPlanJsonSchema = {
+  type: "object",
+  properties: {
+    title: stringField,
+    deliverables: {
+      type: "array",
+      minItems: 1,
+      items: {
+        type: "object",
+        properties: { title: stringField, linksTo: stringField },
+        required: ["title", "linksTo"],
+      },
+    },
+    dependencies: { type: "array", items: stringField },
+    newDecisions: { type: "array", items: stringField },
+    questions: { type: "array", items: stringField },
+    risks: { type: "array", items: stringField },
+    acceptance: { type: "array", minItems: 1, items: stringField },
+  },
+  required: ["title", "deliverables", "dependencies", "newDecisions", "questions", "risks", "acceptance"],
+};
+
+export const simulateJsonSchema = {
+  type: "object",
+  properties: {
+    planA: simulatedPlanJsonSchema,
+    planB: simulatedPlanJsonSchema,
+  },
+  required: ["planA", "planB"],
+};
