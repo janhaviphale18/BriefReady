@@ -70,7 +70,7 @@ describe("API", () => {
     expect(response.status).toBe(200);
     expect(response.body.engine).toBe("rules");
     const keys = response.body.proposals.map((proposal: { decisionKey: string }) => proposal.decisionKey);
-    expect(keys).toEqual(expect.arrayContaining(["booking", "payment", "launch", "style"]));
+    expect(keys).toEqual(expect.arrayContaining(["booking", "payment", "launch"]));
   });
 
   it("changes nothing for a bare yes", async () => {

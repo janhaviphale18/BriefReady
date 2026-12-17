@@ -1,200 +1,162 @@
 import type { ScopeFact, Status } from "../types.js";
-import { datePattern, factByKey, factDefinitions, pagesValue } from "./factCatalog.js";
-import { hasHedge, hasNegation, normalizeQuote, slug } from "./text.js";
+import { factByKey, factDefinitions } from "./factCatalog.js";
+import type { DraftFact } from "./factDraft.js";
+import { decisionKeyFor } from "./factDraft.js";
+import { humanizeKey, splitClauses, type TextSegment } from "./factText.js";
+import { commerceFacts } from "./rulesCommerce.js";
+import { contentRules } from "./rulesContent.js";
+import { dateRules } from "./rulesDates.js";
+import { intentFacts } from "./rulesIntent.js";
+import { fallbackFacts, siteRules } from "./rulesSite.js";
+import { deterministicSupport } from "./support.js";
+import { normalizeQuote, slug } from "./text.js";
 
-export interface FactSegment {
-  text: string;
-  start: number;
-  end: number;
-}
-
-const hedgeWord =
-  /\b(soon|asap|later|maybe|might|possibly|perhaps|probably|ideally|some|a few|roughly|around|not sure|unsure|flexible|nice|modern|simple|clean|professional|creative|friendly|better)\b/i;
-
-function splitAnd(source: string, base: number, raw: string, out: FactSegment[]): void {
-  const pattern = /\s+and\s+/gi;
-  let cursor = 0;
-  let match = pattern.exec(raw);
-  while (match) {
-    pushSegment(source, base + cursor, raw.slice(cursor, match.index), out);
-    cursor = match.index + match[0].length;
-    match = pattern.exec(raw);
-  }
-  pushSegment(source, base + cursor, raw.slice(cursor), out);
-}
-
-function pushSegment(source: string, base: number, raw: string, out: FactSegment[]): void {
-  const leading = raw.length - raw.trimStart().length;
-  const text = raw.trim();
-  if (!text) return;
-  const start = base + leading;
-  out.push({ text: source.slice(start, start + text.length), start, end: start + text.length });
-}
+export type FactSegment = TextSegment;
 
 export function factSegments(source: string): FactSegment[] {
-  const segments: FactSegment[] = [];
-  const pattern = /[^.!?\n;,]+[.!?]?/g;
-  let match = pattern.exec(source);
-  while (match) {
-    splitAnd(source, match.index, match[0], segments);
-    match = pattern.exec(source);
+  return splitClauses(source);
+}
+
+const statusRank: Record<Status, number> = {
+  Missing: 0,
+  Excluded: 1,
+  Deferred: 1,
+  Unclear: 2,
+  Confirmed: 3,
+};
+
+function collectDrafts(text: string): DraftFact[] {
+  const drafts: DraftFact[] = [];
+  for (const clause of splitClauses(text)) {
+    const intent = intentFacts(clause);
+    if (intent.consumed) {
+      drafts.push(...intent.facts);
+      continue;
+    }
+    const facts = [
+      ...commerceFacts(clause),
+      ...contentRules(clause),
+      ...dateRules(clause),
+      ...siteRules(clause),
+    ];
+    if (facts.length > 0) drafts.push(...facts);
+    else drafts.push(...fallbackFacts(clause));
   }
-  return segments;
+  return drafts;
 }
 
-function statusFor(decisive: RegExp, quote: string): Status {
-  if (!quote.trim()) return "Missing";
-  if (hasNegation(quote)) return "Excluded";
-  if (hasHedge(quote)) return "Unclear";
-  if (decisive.test(quote)) return "Confirmed";
-  return "Unclear";
-}
-
-function reasonFor(status: Status, quote: string): string {
-  if (status === "Missing") return "Not mentioned in the request.";
-  if (status === "Excluded") return "The client explicitly rules this out.";
-  if (status === "Confirmed") return "A clear statement supports this.";
-  const hedge = quote.match(hedgeWord)?.[0];
-  if (hedge) return `"${hedge}" leaves the outcome open.`;
-  return "The request mentions this but does not state the outcome.";
-}
-
-function bestSegment(definition: RegExp, decisive: RegExp, segments: FactSegment[]): FactSegment | null {
-  let best: { segment: FactSegment; score: number } | null = null;
-  for (const segment of segments) {
-    if (!definition.test(segment.text)) continue;
-    const score =
-      (decisive.test(segment.text) ? 4 : 0) +
-      (hasNegation(segment.text) ? 2 : 0) +
-      (hasHedge(segment.text) ? 1 : 0);
-    if (!best || score > best.score) best = { segment, score };
+function finalizeDrafts(drafts: DraftFact[]): DraftFact[] {
+  const out: DraftFact[] = [];
+  const indexByKey = new Map<string, number>();
+  for (const draft of drafts) {
+    if (draft.key === "launch" && draft.status === "Confirmed") {
+      const existingIndex = indexByKey.get("launch");
+      if (existingIndex !== undefined) {
+        const existing = out[existingIndex];
+        if (existing) {
+          const existingDate = existing.normalised ?? existing.value;
+          const nextDate = draft.normalised ?? draft.value;
+          if (existing.status === "Confirmed" && existingDate !== nextDate) {
+            if (!indexByKey.has("launchAlternative")) {
+              indexByKey.set("launchAlternative", out.length);
+              out.push({
+                ...draft,
+                key: "launchAlternative",
+                status: "Unclear",
+                reason: "A second launch date appears in the request. Confirm which one applies.",
+              });
+            }
+            continue;
+          }
+          if (existing.status === "Confirmed") continue;
+        }
+      }
+    }
+    const index = indexByKey.get(draft.key);
+    if (index === undefined) {
+      indexByKey.set(draft.key, out.length);
+      out.push(draft);
+      continue;
+    }
+    const existing = out[index];
+    if (existing && statusRank[draft.status] > statusRank[existing.status]) {
+      out[index] = draft;
+    }
   }
-  return best?.segment ?? null;
+
+  const paymentMethod = out.find((draft) => draft.key === "paymentMethod" && draft.status === "Confirmed");
+  const explicitOnline = out.some(
+    (draft) => draft.key === "onlinePayment" || draft.key === "onlineDeposit",
+  );
+  if (paymentMethod && !explicitOnline) {
+    out.push({
+      key: "onlinePayment",
+      status: "Excluded",
+      value: "No online payment",
+      quote: paymentMethod.quote,
+      reason: "Payment is taken offline, so nothing is charged online.",
+    });
+  }
+  return out;
 }
 
-function dateKind(quote: string): "launch" | "reviewDate" | "promotionDate" {
-  if (/\b(review|feedback|check in|check-in|catch up|sign off)\b/i.test(quote)) return "reviewDate";
-  if (/\b(promot|marketing|campaign|advertis|announcement)\b/i.test(quote)) return "promotionDate";
-  return "launch";
+function toFact(draft: DraftFact, index: number, source: ScopeFact["source"]): ScopeFact {
+  const definition = factByKey.get(draft.key);
+  const value = draft.value.trim() || "Not decided";
+  const support = deterministicSupport(draft.key, draft.status, value, draft.quote.text);
+  return {
+    id: `fact-${slug(draft.key)}-${index}`,
+    key: draft.key,
+    decisionKey: draft.decisionKey ?? definition?.decisionKey ?? decisionKeyFor(draft.key),
+    title: draft.title ?? definition?.title ?? humanizeKey(draft.key),
+    value,
+    status: draft.status,
+    quote: draft.quote.text,
+    start: draft.quote.start,
+    end: draft.quote.end,
+    reason: draft.reason,
+    source,
+    ...(draft.normalised !== undefined ? { normalised: draft.normalised } : {}),
+    ...(draft.refinement ? { refinement: true } : {}),
+    support: support.support,
+    supportSource: support.supportSource,
+  };
 }
 
-function makeFact(
-  key: string,
-  segment: FactSegment,
-  status: Status,
-  value: string,
-  reason: string,
-  index: number,
-): ScopeFact {
+function defaultFact(key: string, index: number, source: ScopeFact["source"]): ScopeFact {
   const definition = factByKey.get(key);
   return {
     id: `fact-${slug(key)}-${index}`,
     key,
     decisionKey: definition?.decisionKey ?? key,
-    title: definition?.title ?? key,
-    value,
-    status,
-    quote: normalizeQuote(segment.text),
-    start: segment.start,
-    end: segment.end,
-    reason,
-    source: "request",
+    title: definition?.title ?? humanizeKey(key),
+    value: "Not decided",
+    status: "Missing",
+    quote: "",
+    start: 0,
+    end: 0,
+    reason: "Not mentioned in the request.",
+    source,
+    support: "unchecked",
+    supportSource: "none",
   };
 }
 
 export function extractFacts(text: string, options: { defaults?: boolean } = {}): ScopeFact[] {
   const defaults = options.defaults ?? true;
-  const segments = factSegments(text);
-  const facts: ScopeFact[] = [];
-  const byKey = new Map<string, ScopeFact>();
-
+  const drafts = finalizeDrafts(collectDrafts(text));
+  const facts = drafts.map((draft, index) => toFact(draft, index, "request"));
+  if (!defaults) return facts;
+  const seen = new Set(facts.map((fact) => fact.key));
   for (const definition of factDefinitions) {
-    const segment = bestSegment(definition.trigger, definition.decisive, segments);
-    if (!segment) continue;
-    const status = statusFor(definition.decisive, segment.text);
-    const matching = segments.filter((candidate) => definition.trigger.test(candidate.text));
-    const merged = [segment.text, ...matching.filter((item) => item !== segment).map((item) => item.text)].join(" ");
-    const value = definition.key === "pages" ? pagesValue(merged) : definition.value(segment.text);
-    const fact = makeFact(definition.key, segment, status, value, reasonFor(status, segment.text), facts.length);
-    facts.push(fact);
-    byKey.set(definition.key, fact);
+    if (!definition.core || seen.has(definition.key)) continue;
+    facts.push(defaultFact(definition.key, facts.length, "request"));
+    seen.add(definition.key);
   }
-
-  for (const segment of segments) {
-    if (!datePattern.test(segment.text)) continue;
-    const key = dateKind(segment.text);
-    const definition = factByKey.get(key);
-    if (!definition) continue;
-    const value = definition.value(segment.text);
-    const existing = byKey.get(key);
-    if (existing) {
-      if (key === "launch" && existing.status === "Unclear" && existing.value !== value) {
-        existing.status = "Confirmed";
-        existing.value = value;
-        existing.quote = normalizeQuote(segment.text);
-        existing.start = segment.start;
-        existing.end = segment.end;
-        existing.reason = reasonFor("Confirmed", segment.text);
-        continue;
-      }
-      if (existing.value === value) continue;
-    }
-    const alternativeKey = existing ? `${key}Alternative` : key;
-    if (byKey.has(alternativeKey)) continue;
-    const fact = makeFact(
-      alternativeKey,
-      segment,
-      "Unclear",
-      value,
-      existing
-        ? "A second date appears in the request. Confirm which one applies."
-        : reasonFor("Unclear", segment.text),
-      facts.length,
-    );
-    facts.push(fact);
-    byKey.set(alternativeKey, fact);
-  }
-
-  const offline = byKey.get("paymentMethod");
-  const online = byKey.get("onlinePayment");
-  if (offline && offline.status === "Confirmed" && (!online || !/\b(online|card|gateway|stripe|razorpay|upi)\b/i.test(online.quote))) {
-    const fact = makeFact(
-      "onlinePayment",
-      { text: offline.quote, start: offline.start, end: offline.end },
-      "Excluded",
-      "No online payment",
-      "Payment is taken offline, so nothing is charged online.",
-      facts.length,
-    );
-    if (online) {
-      const index = facts.indexOf(online);
-      if (index >= 0) facts[index] = fact;
-    } else {
-      facts.push(fact);
-    }
-    byKey.set("onlinePayment", fact);
-  }
-
-  if (defaults) {
-    for (const definition of factDefinitions) {
-      if (!definition.core || byKey.has(definition.key)) continue;
-      const fact: ScopeFact = {
-        id: `fact-${slug(definition.key)}-${facts.length}`,
-        key: definition.key,
-        decisionKey: definition.decisionKey,
-        title: definition.title,
-        value: "Not decided",
-        status: "Missing",
-        quote: "",
-        start: 0,
-        end: 0,
-        reason: "Not mentioned in the request.",
-        source: "request",
-      };
-      facts.push(fact);
-      byKey.set(definition.key, fact);
-    }
-  }
-
   return facts;
+}
+
+export function refreshSupport(fact: ScopeFact): ScopeFact {
+  const support = deterministicSupport(fact.key, fact.status, fact.value, normalizeQuote(fact.quote));
+  return { ...fact, support: support.support, supportSource: support.supportSource };
 }

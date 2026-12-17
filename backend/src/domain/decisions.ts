@@ -29,7 +29,7 @@ export const decisions: DecisionDefinition[] = [
     title: "Ordering flow",
     priority: 1,
     optional: true,
-    trigger: /\b(order online|online order|ordering|delivery|takeaway|take-away|pickup|checkout|basket|cart)\b/i,
+    trigger: /\b(order online|online order|ordering|order (?:[a-z]+ ){0,2}online|delivery|takeaway|take-away|pickup|collection|checkout|basket|cart)\b/i,
     question: "Should customers order on the site for collection, delivery, or not at all?",
     fallbackValue: "An online ordering flow",
     unclearValue: "An online ordering flow",

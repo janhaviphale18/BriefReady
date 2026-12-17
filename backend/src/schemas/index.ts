@@ -38,22 +38,25 @@ export const forkDraftSchema = z.object({
 export const factDraftSchema = z.object({
   key: z.string().trim().min(1).max(60),
   decisionKey: z.string().trim().min(1).max(60).optional(),
+  title: z.string().trim().min(1).max(120).optional(),
   status: z.enum(statuses),
   value: z.string().trim().max(180),
   quote: z.string().trim().max(600),
   reason: z.string().trim().max(280),
+  normalised: z.string().trim().max(80).optional(),
+  refinement: z.boolean().optional(),
 });
 
 export const analysisDraftSchema = z.object({
   requirements: z.array(requirementDraftSchema).max(13),
   vagueTerms: z.array(vagueTermDraftSchema).max(8),
   forks: z.array(forkDraftSchema).max(13),
-  facts: z.array(factDraftSchema).max(40).optional(),
+  facts: z.array(factDraftSchema).max(50).optional(),
 });
 
 export const replyDraftSchema = z.object({
   proposals: z.array(requirementDraftSchema).max(8),
-  facts: z.array(factDraftSchema).max(20).optional(),
+  facts: z.array(factDraftSchema).max(30).optional(),
   notice: z.string().trim().max(240).optional(),
 });
 

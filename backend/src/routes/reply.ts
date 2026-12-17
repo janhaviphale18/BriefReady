@@ -2,15 +2,17 @@ import { Router } from "express";
 import { replyRequestSchema } from "../schemas/index.js";
 import { HttpError } from "../middleware/errors.js";
 import { aiMode } from "../config.js";
-import { readReplyDetails, replyNotice } from "../domain/rules.js";
+import { readReplyDetails, replyNotice, valueForDecision } from "../domain/rules.js";
 import { scopeChangeFromProposal } from "../domain/replyReconcile.js";
-import type { ScopeChange } from "../types.js";
+import type { Proposal, ScopeChange } from "../types.js";
 import { generateJson, LlmUnavailableError } from "../llm/client.js";
 import { replyJsonSchema } from "../llm/jsonSchema.js";
 import { replySystemPrompt, replyUserPrompt } from "../llm/prompts.js";
 import { replyDraftSchema } from "../schemas/index.js";
 import { validateReply } from "../validators/reply.js";
-import { validateFacts } from "../validators/analyze.js";
+import { validateFacts } from "../validators/facts.js";
+import { extractFacts } from "../domain/extractFacts.js";
+import { legacyKeyForAtomic } from "../domain/rules.js";
 import { isBareAffirmation } from "../validators/proposal.js";
 
 function mergeChanges(base: ScopeChange[], extra: ScopeChange[], source: ScopeChange["source"]): ScopeChange[] {
@@ -83,32 +85,51 @@ replyRouter.post("/", async (request, response) => {
     const result = validateReply(reply, requirements, generated.data, generated.provider);
     const deterministic = readReplyDetails(reply, requirements, context);
     const llmFacts = validateFacts(reply, generated.data.facts, "reply");
+    const rejectedPrior = /^\s*no\b/i.test(reply);
     const llmChanges = [
       ...result.proposals.map((proposal) => scopeChangeFromProposal(proposal, reply, generated.provider)),
-      ...llmFacts.map((fact) =>
-        scopeChangeFromProposal(
-          {
-            id: fact.id,
-            decisionKey: fact.decisionKey as never,
-            title: fact.title,
-            before: { status: "Missing", value: "Not decided" },
-            after: { status: fact.status, value: fact.value },
-            quote: fact.quote,
-            reason: fact.reason,
-            warnings: [],
-            conflict: false,
-            followUp: null,
-            rejectedPrior: false,
-            source: generated.provider,
-            createdAt: new Date().toISOString(),
-          },
-          reply,
-          generated.provider,
-        ),
-      ),
+      ...llmFacts.map((fact) => {
+        const proposal: Proposal = {
+          id: fact.id,
+          decisionKey: (legacyKeyForAtomic(fact.key) ?? "pages") as Proposal["decisionKey"],
+          title: fact.title,
+          before: { status: "Missing", value: "Not decided" },
+          after: { status: fact.status, value: fact.value },
+          quote: fact.quote,
+          reason: fact.reason,
+          warnings: [],
+          conflict: false,
+          followUp: null,
+          rejectedPrior,
+          source: generated.provider,
+          createdAt: new Date().toISOString(),
+          ...(fact.refinement ? { refinement: true } : {}),
+        };
+        return scopeChangeFromProposal(proposal, reply, generated.provider);
+      }),
     ];
+    const deterministicFacts = extractFacts(reply, { defaults: false });
     const scopeChanges = mergeChanges(deterministic.scopeChanges, llmChanges, generated.provider);
-    const proposals = result.proposals.length > 0 ? result.proposals : deterministic.proposals;
+    const matchedProposals = result.proposals.map((proposal) => {
+      const change = scopeChanges.find(
+        (item) =>
+          item.kind !== "deferral" &&
+          (item.key === proposal.decisionKey || legacyKeyForAtomic(item.key) === proposal.decisionKey),
+      );
+      if (!change) return proposal;
+      return {
+        ...proposal,
+        after: {
+          status: change.after.status,
+          value: valueForDecision(proposal.decisionKey, change.quote, change.after.status),
+        },
+        warnings: change.warnings,
+        conflict: change.conflict,
+        ...(change.refinement ? { refinement: true } : {}),
+      };
+    });
+    const proposals = matchedProposals.length > 0 ? matchedProposals : deterministic.proposals;
+    const facts = [...deterministic.facts, ...deterministicFacts, ...llmFacts];
     response.json({
       engine: generated.engine,
       provider: generated.provider,
@@ -116,7 +137,7 @@ replyRouter.post("/", async (request, response) => {
       attempts: generated.attempts,
       saved: false,
       proposals,
-      facts: [...deterministic.facts, ...llmFacts],
+      facts,
       scopeChanges,
       openItems: deterministic.openItems,
       notice: result.notice,

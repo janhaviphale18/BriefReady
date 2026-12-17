@@ -2,9 +2,13 @@ export type AiProvider = "gemini" | "groq";
 
 export type Engine = AiProvider | "rules";
 
-export type Status = "Confirmed" | "Unclear" | "Missing" | "Excluded";
+export type Status = "Confirmed" | "Unclear" | "Missing" | "Excluded" | "Deferred";
 
-export const statuses = ["Confirmed", "Unclear", "Missing", "Excluded"] as const;
+export const statuses = ["Confirmed", "Unclear", "Missing", "Excluded", "Deferred"] as const;
+
+export type SupportLevel = "supported" | "unclear" | "contradicted" | "unchecked";
+
+export type SupportSource = "ai" | "rules" | "none";
 
 export const decisionKeys = [
   "booking",
@@ -91,6 +95,7 @@ export interface Proposal {
   rejectedPrior: boolean;
   source: Engine;
   createdAt: string;
+  refinement?: boolean;
 }
 
 export interface RequirementInput {
@@ -119,9 +124,13 @@ export interface ScopeFact {
   end: number;
   reason: string;
   source: RequirementSource;
+  normalised?: string;
+  support?: SupportLevel;
+  supportSource?: SupportSource;
+  refinement?: boolean;
 }
 
-export type OpenItemKind = "open" | "missing" | "deferred" | "exclusion_conflict";
+export type OpenItemKind = "open" | "missing" | "deferred" | "exclusion_conflict" | "clarification";
 
 export interface OpenItem {
   key: string;
@@ -153,4 +162,8 @@ export interface ScopeChange {
   rejectedPrior: boolean;
   source: Engine;
   createdAt: string;
+  normalised?: string;
+  support?: SupportLevel;
+  supportSource?: SupportSource;
+  refinement?: boolean;
 }

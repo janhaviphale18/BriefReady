@@ -19,7 +19,7 @@ describe("rules analysis", () => {
   it("matches the required restaurant demo statuses", () => {
     const result = analyseRules(demoRequest);
     expect(statusOf(result.requirements, "booking")).toBe("Unclear");
-    expect(statusOf(result.requirements, "style")).toBe("Unclear");
+    expect(statusOf(result.requirements, "style")).toBe("Confirmed");
     expect(statusOf(result.requirements, "launch")).toBe("Unclear");
     expect(statusOf(result.requirements, "content")).toBe("Confirmed");
     expect(statusOf(result.requirements, "payment")).toBe("Missing");

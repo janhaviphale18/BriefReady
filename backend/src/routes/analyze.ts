@@ -9,7 +9,8 @@ import { generateJson, LlmUnavailableError } from "../llm/client.js";
 import { analysisJsonSchema } from "../llm/jsonSchema.js";
 import { analyzeSystemPrompt, analyzeUserPrompt } from "../llm/prompts.js";
 import { analysisDraftSchema } from "../schemas/index.js";
-import { mergeFacts, validateAnalysis, validateFacts } from "../validators/analyze.js";
+import { validateFacts, mergeFacts } from "../validators/facts.js";
+import { validateAnalysis } from "../validators/analyze.js";
 
 export const analyzeRouter = Router();
 

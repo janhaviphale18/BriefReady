@@ -1,29 +1,13 @@
-import type { Engine, ForkCard, ForkOption, Requirement, ScopeFact, VagueTerm } from "../types.js";
+import type { Engine, ForkCard, ForkOption, Requirement, VagueTerm } from "../types.js";
 import type { AnalysisDraft } from "../schemas/index.js";
 import { decisions, optionalRelevance } from "../domain/decisions.js";
-import { factByKey } from "../domain/factCatalog.js";
 import { detectVagueTerms, analysisNotice } from "../domain/rules.js";
 import { templateForks } from "../domain/forks.js";
-import { hasHedge, hasNegation, locateQuote, normalizeQuote, slug } from "../domain/text.js";
+import { locateQuote, normalizeQuote, slug } from "../domain/text.js";
+import { statusAfterQuoteCheck } from "./facts.js";
 
 function fallbackValue(key: string): string {
   return decisions.find((decision) => decision.key === key)?.unclearValue ?? "Not decided";
-}
-
-function statusAfterQuoteCheck(
-  status: Requirement["status"],
-  quote: string,
-): { status: Requirement["status"]; note: string } {
-  if (status === "Confirmed" && hasHedge(quote)) {
-    return { status: "Unclear", note: "Hedged wording cannot be confirmed." };
-  }
-  if (status === "Confirmed" && hasNegation(quote)) {
-    return { status: "Unclear", note: "A negated statement cannot confirm a requirement." };
-  }
-  if (status === "Excluded" && !hasNegation(quote) && !/\b(exclude|remove|out of scope|not included)\b/i.test(quote)) {
-    return { status: "Unclear", note: "An exclusion needs explicit negative wording." };
-  }
-  return { status, note: "" };
 }
 
 export function validateAnalysis(
@@ -163,59 +147,6 @@ export function validateAnalysis(
     forks,
     notice: analysisNotice(saved, engine !== "rules"),
   };
-}
-
-export function validateFacts(
-  request: string,
-  facts: AnalysisDraft["facts"],
-  source: Requirement["source"] = "request",
-): ScopeFact[] {
-  const result: ScopeFact[] = [];
-  for (const fact of facts ?? []) {
-    const located = fact.quote ? locateQuote(request, fact.quote) : null;
-    if (fact.status !== "Missing" && !located) continue;
-    const quote = located?.text ?? "";
-    const checked = statusAfterQuoteCheck(fact.status, quote);
-    const definition = factByKey.get(fact.key);
-    const value =
-      checked.status === "Missing"
-        ? "Not decided"
-        : checked.status === "Excluded"
-          ? fact.value || `No ${fact.key}`
-          : definition
-            ? definition.value(quote)
-            : fact.value;
-    result.push({
-      id: `fact-${slug(fact.key)}-${result.length}`,
-      key: fact.key,
-      decisionKey: fact.decisionKey ?? definition?.decisionKey ?? fact.key,
-      title: definition?.title ?? fact.key,
-      value,
-      status: checked.status,
-      quote,
-      start: located?.start ?? 0,
-      end: located?.end ?? 0,
-      reason:
-        checked.note ||
-        fact.reason ||
-        (checked.status === "Confirmed" ? "A clear statement supports this." : "The request does not state a definite outcome."),
-      source,
-    });
-    if (result.length >= 40) break;
-  }
-  return result;
-}
-
-export function mergeFacts(base: ScopeFact[], extra: ScopeFact[]): ScopeFact[] {
-  const merged = [...base];
-  const keys = new Set(base.map((fact) => fact.key));
-  for (const fact of extra) {
-    if (keys.has(fact.key)) continue;
-    merged.push(fact);
-    keys.add(fact.key);
-    if (merged.length >= 50) break;
-  }
-  return merged;
 }
 
 export function mergeRequirementDrafts(

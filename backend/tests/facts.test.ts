@@ -195,7 +195,7 @@ describe("reply reconciliation", () => {
     });
     const change = result.scopeChanges.find((item) => item.key === "booking");
     expect(change?.kind).toBe("deferral");
-    expect(change?.after.status).toBe("Unclear");
+    expect(change?.after.status).toBe("Deferred");
     expect(reply.slice(change?.start ?? 0, change?.end ?? 0)).toBe(change?.quote);
   });
 });

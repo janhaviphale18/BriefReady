@@ -1,18 +1,30 @@
 import type {
   ChangeKind,
-  DecisionKey,
   Engine,
   OpenItem,
   Proposal,
   ScopeChange,
   ScopeFact,
-  Status,
 } from "../types.js";
 import type { ReplyRequest } from "../schemas/index.js";
-import { decisionByKey } from "./decisions.js";
 import { extractFacts } from "./extractFacts.js";
-import { factByKey, legacyGroupKey } from "./factCatalog.js";
 import { locateQuote } from "./text.js";
+import { refinementKeys, supportFor } from "./reconcileSupport.js";
+import {
+  beforeFor,
+  blockedBy,
+  canonical,
+  changeKindFor,
+  conflictFor,
+  excludedKeySet,
+  excludedValue,
+  exclusionConflictReason,
+  isClarification,
+  titleFor,
+  warningsFor,
+} from "./reconcileHelpers.js";
+
+export { changeKindFor } from "./reconcileHelpers.js";
 
 export interface BeforeScope {
   facts: ScopeFact[];
@@ -21,103 +33,42 @@ export interface BeforeScope {
   deferred: string[];
 }
 
-function normalizeKeys(values: string[]): Set<string> {
-  return new Set(values.map((value) => value.replace(/\s+/g, " ").trim().toLowerCase()));
-}
-
-const deferralPattern =
-  /\b(defer|deferring|deferred|postpone|postponed|hold off|push (?:it |this )?back|not now|next phase|phase (?:two|2)|revisit|come back to|park it|shelve|wait until|once we know|after (?:the )?launch)\b/i;
-const laterPattern =
-  /\b(decide|discuss|confirm|settle|agree|work (?:it |this )?out|revisit|come back)\b[^.!?\n]{0,40}\b(later|next (?:phase|round|stage|time))\b/i;
-
-export function changeKindFor(
-  beforeStatus: Status,
-  afterStatus: Status,
-  conflict: boolean,
-  quote: string,
-): ChangeKind {
-  if (deferralPattern.test(quote) || laterPattern.test(quote)) return "deferral";
-  if (beforeStatus === "Missing") return "addition";
-  if (afterStatus === "Excluded") return "removal";
-  if (conflict) return "contradiction";
-  return "modification";
-}
-
-function titleFor(key: string): string {
-  return factByKey.get(key)?.title ?? decisionByKey.get(key as DecisionKey)?.title ?? key;
-}
-
-function excludedValue(key: string): string {
-  switch (key) {
-    case "onlinePayment":
-      return "No online payment";
-    case "booking":
-      return "No online booking";
-    case "ordering":
-      return "No online ordering";
-    case "accounts":
-      return "No customer accounts";
-    case "notifications":
-      return "No automatic notifications";
-    case "cancellation":
-      return "No customer cancellation";
-    case "updates":
-      return "No update service";
-    case "hosting":
-      return "Hosting not required";
-    case "domain":
-      return "No domain work";
-    case "contact":
-      return "No contact form";
-    case "privacy":
-      return "No privacy or legal pages";
-    case "placeholders":
-      return "No placeholder content";
-    default:
-      return `No ${titleFor(key).toLowerCase()}`;
-  }
-}
-
-function beforeFor(
-  key: string,
-  facts: Map<string, ScopeFact>,
-  requirements: Map<string, ReplyRequest["requirements"][number]>,
-): { status: Status; value: string; quote: string } {
-  const direct = facts.get(key);
-  if (direct) return { status: direct.status, value: direct.value, quote: direct.quote };
-  const legacy = legacyGroupKey(key);
-  const fromFacts = legacy ? [...facts.values()].find((fact) => fact.decisionKey === legacy) : undefined;
-  if (fromFacts) return { status: fromFacts.status, value: fromFacts.value, quote: fromFacts.quote };
-  const requirement = legacy ? requirements.get(legacy) : undefined;
-  if (requirement) return { status: requirement.status, value: requirement.value, quote: "" };
-  return { status: "Missing", value: "Not decided", quote: "" };
-}
-
-export function scopeChangeFromProposal(
-  proposal: Proposal,
-  reply: string,
-  source: Engine,
-): ScopeChange {
+export function scopeChangeFromProposal(proposal: Proposal, reply: string, source: Engine): ScopeChange {
   const located = locateQuote(reply, proposal.quote);
   const key = proposal.decisionKey;
+  const refinement =
+    refinementKeys.has(key) &&
+    proposal.before.status === "Confirmed" &&
+    proposal.after.status === "Confirmed" &&
+    canonical(proposal.before.value) !== canonical(proposal.after.value);
+  const contradiction = proposal.before.status === "Excluded" && proposal.after.status === "Confirmed";
+  const kind: ChangeKind =
+    proposal.after.status === "Deferred"
+      ? "deferral"
+      : refinement
+        ? "modification"
+        : changeKindFor(proposal.before.status, proposal.after.status, contradiction, proposal.quote);
+  const support = supportFor(key, proposal.after.status, proposal.after.value, proposal.quote);
   return {
     id: crypto.randomUUID(),
     key,
     decisionKey: key,
     title: proposal.title,
-    kind: changeKindFor(proposal.before.status, proposal.after.status, proposal.conflict, proposal.quote),
+    kind,
     before: { status: proposal.before.status, value: proposal.before.value, quote: "" },
     after: { status: proposal.after.status, value: proposal.after.value },
     quote: proposal.quote,
     start: located?.start ?? 0,
     end: located?.end ?? 0,
     reason: proposal.reason,
-    warnings: proposal.warnings,
-    conflict: proposal.conflict,
+    warnings: refinement ? [] : proposal.warnings,
+    conflict: refinement ? false : proposal.conflict,
     previousQuote: "",
     rejectedPrior: proposal.rejectedPrior,
     source,
     createdAt: proposal.createdAt,
+    ...support,
+    ...(refinement ? { refinement: true } : {}),
   };
 }
 
@@ -128,8 +79,8 @@ export function reconcileReply(
 ): { scopeChanges: ScopeChange[]; openItems: OpenItem[] } {
   const factMap = new Map(before.facts.map((fact) => [fact.key, fact]));
   const requirementMap = new Map(before.requirements.map((item) => [item.decisionKey, item]));
-  const excluded = normalizeKeys(before.exclusions);
-  const deferred = normalizeKeys(before.deferred);
+  const excluded = excludedKeySet(before.exclusions);
+  const deferred = excludedKeySet(before.deferred);
   const replyFacts = extractFacts(reply, { defaults: false });
   const rejectedPrior = /^\s*no\b/i.test(reply);
   const scopeChanges: ScopeChange[] = [];
@@ -137,32 +88,24 @@ export function reconcileReply(
   const seen = new Set<string>();
 
   for (const fact of replyFacts) {
-    const legacy = legacyGroupKey(fact.key);
-    const blocked =
-      excluded.has(fact.key.toLowerCase()) ||
-      (legacy ? excluded.has(legacy.toLowerCase()) : false) ||
-      excluded.has(fact.title.toLowerCase());
-    if (blocked) {
+    const title = titleFor(fact.key);
+    if (blockedBy(excluded, fact.key, title)) {
       openItems.push({
         key: fact.key,
         decisionKey: fact.decisionKey,
-        title: fact.title,
+        title,
         kind: "exclusion_conflict",
         status: fact.status,
         quote: fact.quote,
-        reason: `The reply mentions ${fact.title.toLowerCase()}, but you marked it excluded. Confirm before reopening it.`,
+        reason: exclusionConflictReason(title),
       });
       continue;
     }
-    if (
-      deferred.has(fact.key.toLowerCase()) ||
-      (legacy ? deferred.has(legacy.toLowerCase()) : false) ||
-      deferred.has(fact.title.toLowerCase())
-    ) {
+    if (blockedBy(deferred, fact.key, title)) {
       openItems.push({
         key: fact.key,
         decisionKey: fact.decisionKey,
-        title: fact.title,
+        title,
         kind: "deferred",
         status: "Unclear",
         quote: fact.quote,
@@ -170,59 +113,113 @@ export function reconcileReply(
       });
       continue;
     }
-    if (seen.has(fact.key)) continue;
-    seen.add(fact.key);
-    const prior = beforeFor(fact.key, factMap, requirementMap);
-    const afterStatus = fact.status;
-    const afterValue = afterStatus === "Excluded" ? excludedValue(fact.key) : fact.value;
-    const conflict =
-      (prior.status === "Confirmed" &&
-        (afterStatus === "Excluded" ||
-          (afterStatus === "Confirmed" && prior.value.trim().toLowerCase() !== afterValue.trim().toLowerCase()))) ||
-      (prior.status === "Excluded" && afterStatus === "Confirmed");
-    const warnings: string[] = [];
-    if (conflict) {
-      warnings.push(
-        `This conflicts with the confirmed value "${prior.value}". Nothing is overwritten until you approve.`,
-      );
+    if (isClarification(fact)) {
+      openItems.push({
+        key: fact.key,
+        decisionKey: fact.decisionKey,
+        title,
+        kind: "clarification",
+        status: "Unclear",
+        quote: fact.quote,
+        reason: "The reply says this is decided but does not state which outcome. Ask which one applies.",
+      });
+      continue;
     }
-    if (afterStatus === "Unclear") {
-      warnings.push("Hedged or incomplete wording keeps this open. Ask a follow-up question.");
+
+    let targetKey = fact.key;
+    let semanticExclusion = false;
+    let prior = beforeFor(fact.key, factMap, requirementMap);
+    if (fact.status === "Confirmed" && fact.key === "onlineDeposit" && !factMap.has("onlineDeposit")) {
+      const excludedOnline = beforeFor("onlinePayment", factMap, requirementMap);
+      if (excludedOnline.status === "Excluded") {
+        targetKey = "onlinePayment";
+        prior = excludedOnline;
+        semanticExclusion = true;
+      }
     }
-    if (afterStatus !== "Excluded" && /\b(out of scope|not included|drop)\b/i.test(fact.quote)) {
-      warnings.push("An exclusion needs explicit negative wording. This has been kept open.");
+    if (fact.status === "Confirmed" && fact.key === "onlinePayment" && !factMap.has("onlinePayment")) {
+      const excludedDeposit = beforeFor("onlineDeposit", factMap, requirementMap);
+      if (excludedDeposit.status === "Excluded") {
+        targetKey = "onlineDeposit";
+        prior = excludedDeposit;
+        semanticExclusion = true;
+      }
     }
-    if (rejectedPrior) {
-      warnings.push("The reply opens by rejecting something. Confirm exactly what was rejected before counting it as settled.");
+    if (seen.has(targetKey)) continue;
+    if (prior.status === fact.status) {
+      if (fact.status !== "Confirmed" || canonical(prior.value) === canonical(fact.value)) continue;
     }
+    if (prior.status === "Missing" && fact.status === "Missing") continue;
+
+    const targetTitle = targetKey === fact.key ? title : titleFor(targetKey);
+    const refinement =
+      refinementKeys.has(targetKey) &&
+      prior.status === "Confirmed" &&
+      fact.status === "Confirmed" &&
+      canonical(prior.value) !== canonical(fact.value);
+    const exclusionReversal = prior.status === "Excluded" && fact.status === "Confirmed";
+    const conflict = conflictFor(
+      prior.status,
+      fact.status,
+      prior.value,
+      fact.value,
+      refinement,
+      semanticExclusion || exclusionReversal,
+    );
+    const kind: ChangeKind = refinement
+      ? "modification"
+      : changeKindFor(prior.status, fact.status, semanticExclusion || exclusionReversal, fact.quote);
+    const afterValue =
+      fact.status === "Excluded"
+        ? excludedValue(targetKey)
+        : fact.status === "Deferred"
+          ? `${targetTitle} deferred`
+          : fact.value;
+    const support = supportFor(targetKey, fact.status, afterValue, fact.quote);
+    seen.add(targetKey);
     scopeChanges.push({
       id: crypto.randomUUID(),
-      key: fact.key,
-      decisionKey: fact.decisionKey,
-      title: fact.title,
-      kind: changeKindFor(prior.status, afterStatus, conflict, fact.quote),
+      key: targetKey,
+      decisionKey: targetKey === fact.key ? fact.decisionKey : targetKey,
+      title: targetTitle,
+      kind,
       before: { status: prior.status, value: prior.value, quote: prior.quote },
-      after: { status: afterStatus, value: afterValue },
+      after: { status: fact.status, value: afterValue },
       quote: fact.quote,
       start: fact.start,
       end: fact.end,
       reason: fact.reason,
-      warnings,
+      warnings: warningsFor(conflict, prior.value, fact.status, fact.quote, rejectedPrior),
       conflict,
       previousQuote: prior.quote,
       rejectedPrior,
       source,
       createdAt: new Date().toISOString(),
+      ...support,
+      ...(fact.normalised ? { normalised: fact.normalised } : {}),
+      ...(refinement ? { refinement: true } : {}),
     });
+    if (fact.status === "Deferred") {
+      openItems.push({
+        key: targetKey,
+        decisionKey: targetKey === fact.key ? fact.decisionKey : targetKey,
+        title: targetTitle,
+        kind: "deferred",
+        status: "Deferred",
+        quote: fact.quote,
+        reason: "This decision is deferred. Keep it open until the client gives a date or outcome.",
+      });
+    }
   }
 
   const changed = new Set(scopeChanges.map((change) => change.key));
-  const excludedKeys = new Set(before.exclusions.map((value) => value.toLowerCase()));
   for (const fact of before.facts) {
     if (openItems.length >= 12) break;
-    if (changed.has(fact.key) || excludedKeys.has(fact.key.toLowerCase())) continue;
+    const title = titleFor(fact.key);
+    if (changed.has(fact.key) || blockedBy(excluded, fact.key, title) || blockedBy(deferred, fact.key, title)) {
+      continue;
+    }
     if (fact.status !== "Unclear" && fact.status !== "Missing") continue;
-    if (before.deferred.some((value) => value.toLowerCase() === fact.key.toLowerCase())) continue;
     openItems.push({
       key: fact.key,
       decisionKey: fact.decisionKey,
