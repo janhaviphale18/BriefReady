@@ -44,6 +44,7 @@ export const proposalStatuses = [
   "clarification_requested",
   "deferred",
   "edited",
+  "superseded",
 ] as const;
 
 export const supportLevels = ["supported", "unclear", "contradicted", "unchecked"] as const;

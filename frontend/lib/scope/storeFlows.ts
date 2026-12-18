@@ -1,9 +1,9 @@
 import { simulateDecision } from "../api";
 import { saveProject } from "../storage/repository";
 import { sampleByKey, samples } from "../samples";
-import { analyseIntoProject, readReplyIntoProject } from "./flows";
+import { analyseIntoProject, readChangeIntoProject, readReplyIntoProject } from "./flows";
+import { buildScenario, buildSimulateContext, scenarioFromResponse } from "./scenarios";
 import type { ScopeStore } from "./storeTypes";
-import { buildSimulateContext, simulationScenario, simulationSourceLabel } from "./aiSimulate";
 import { nowIso } from "./project";
 
 export interface FlowDeps {
@@ -66,6 +66,7 @@ export async function runAnalyse({ set, get, persistProject }: FlowDeps): Promis
       error: "",
       dismissedSuggestions: [],
       simulation: null,
+      draftChange: "",
     });
     await persistProject();
   } catch (error) {
@@ -76,16 +77,19 @@ export async function runAnalyse({ set, get, persistProject }: FlowDeps): Promis
   }
 }
 
-export async function runReadReply({ set, get, persistProject }: FlowDeps): Promise<void> {
+async function runReadMessage(
+  { set, get, persistProject }: FlowDeps,
+  kind: "reply" | "change",
+): Promise<void> {
   const state = get();
-  const reply = state.draftReply.trim();
+  const text = (kind === "reply" ? state.draftReply : state.draftChange).trim();
   const project = state.project;
-  if (!reply) {
-    set({ error: "Paste the client reply first." });
+  if (!text) {
+    set({ error: `Paste the client ${kind === "reply" ? "reply" : "message"} first.` });
     return;
   }
   if (!project) {
-    set({ error: "Paste and check a request before reading a reply." });
+    set({ error: "Paste and check a request before reading a client message." });
     return;
   }
   if (project.proposals.some((proposal) => proposal.status === "pending")) {
@@ -94,20 +98,31 @@ export async function runReadReply({ set, get, persistProject }: FlowDeps): Prom
   }
   set({ reading: true, error: "", notice: "" });
   try {
-    const result = await readReplyIntoProject(project, reply, state.displayName);
+    const result =
+      kind === "reply"
+        ? await readReplyIntoProject(project, text, state.displayName)
+        : await readChangeIntoProject(project, text, state.displayName);
     set({
       reading: false,
       project: result.project,
-      draftReply: "",
+      ...(kind === "reply" ? { draftReply: "" } : { draftChange: "" }),
       notice: result.notice,
     });
     await persistProject();
   } catch (error) {
     set({
       reading: false,
-      error: error instanceof Error ? error.message : "The reply could not be read. Your text is kept.",
+      error: error instanceof Error ? error.message : "The message could not be read. Your text is kept.",
     });
   }
+}
+
+export async function runReadReply(deps: FlowDeps): Promise<void> {
+  await runReadMessage(deps, "reply");
+}
+
+export async function runReadChange(deps: FlowDeps): Promise<void> {
+  await runReadMessage(deps, "change");
 }
 
 export async function runSimulate({ set, get }: FlowDeps, decisionId: string): Promise<void> {
@@ -121,42 +136,30 @@ export async function runSimulate({ set, get }: FlowDeps, decisionId: string): P
   set({ simulating: true, simulation: null });
   try {
     const response = await simulateDecision(context);
-    const current = get().project;
-    const recorded = current?.scenarios.some(
-      (item) => item.decisionId === decisionId && (item.status === "chosen_a" || item.status === "chosen_b"),
-    );
-    if (recorded) {
-      set({ simulating: false });
-      return;
-    }
-    const scenario = simulationScenario(current ?? project, decisionId, response, nowIso());
+    const latest = get().project ?? project;
+    const scenario = scenarioFromResponse(latest, decisionId, response, nowIso()) ??
+      buildScenario(latest, decisionId, nowIso());
     set({
       simulating: false,
       simulation: {
         decisionId,
         scenario,
-        source: scenario ? "ai" : "template",
-        sourceLabel: simulationSourceLabel(response),
+        source: response.source,
+        sourceLabel: scenario?.sourceLabel ?? "Decision library template",
         notice: response.notice,
       },
     });
   } catch {
-    const latest = get().project;
-    const recorded = latest?.scenarios.some(
-      (item) => item.decisionId === decisionId && (item.status === "chosen_a" || item.status === "chosen_b"),
-    );
-    if (recorded) {
-      set({ simulating: false });
-      return;
-    }
+    const latest = get().project ?? project;
+    const scenario = buildScenario(latest, decisionId, nowIso());
     set({
       simulating: false,
       simulation: {
         decisionId,
-        scenario: null,
+        scenario,
         source: "template",
-        sourceLabel: "From templates",
-        notice: "AI plans were unavailable, so the template plans are shown.",
+        sourceLabel: "Local template fallback (request failed)",
+        notice: "The simulation request failed, so labelled template hypotheses are shown. Nothing was changed.",
       },
     });
   }

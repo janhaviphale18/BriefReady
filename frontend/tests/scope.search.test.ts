@@ -7,7 +7,7 @@ describe("graph search and filters", () => {
     const project = makeProject();
     const byTitle = searchNodes(project.nodes, "booking", "all", false);
     expect(byTitle.some((node) => node.title.toLowerCase().includes("booking"))).toBe(true);
-    const byType = searchNodes(project.nodes, "acceptance", "all", false);
+    const byType = searchNodes(project.nodes, "decision", "all", false);
     expect(byType.length).toBeGreaterThan(0);
     expect(searchNodes(project.nodes, "zzz-no-match", "all", false)).toEqual([]);
   });
@@ -15,9 +15,9 @@ describe("graph search and filters", () => {
   it("filters by status and template origin", () => {
     const project = makeProject();
     expect(searchNodes(project.nodes, "", "approved", false).every((node) => node.status === "approved")).toBe(true);
-    expect(searchNodes(project.nodes, "", "template", false).every((node) => node.origin === "template")).toBe(true);
     expect(matchesFilter({ status: "deferred", origin: "client" }, "open")).toBe(true);
     expect(matchesFilter({ status: "excluded", origin: "client" }, "excluded")).toBe(true);
+    expect(matchesFilter({ status: "open", origin: "template" }, "template")).toBe(true);
   });
 
   it("evidence mode keeps only nodes with a verified quote", () => {
@@ -27,7 +27,6 @@ describe("graph search and filters", () => {
     const visible = searchNodes(project.nodes, "", "all", true);
     expect(visible).toHaveLength(verifiedEvidenceCount(project.nodes));
     expect(visible.every((node) => node.evidence?.status === "verified")).toBe(true);
-    expect(visible.length).toBeLessThan(project.nodes.length);
   });
 
   it("sorts results by title so the list is stable", () => {

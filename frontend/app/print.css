@@ -1,0 +1,50 @@
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  body {
+    background: white;
+  }
+
+  .print-hide {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-area {
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+
+  .receipt-paper {
+    box-shadow: none;
+    border: 1px solid #ddd;
+  }
+
+  .receipt-teeth {
+    mask: none;
+    -webkit-mask: none;
+  }
+
+  .print-break {
+    break-inside: avoid;
+  }
+
+  aside,
+  header,
+  nav,
+  button {
+    display: none !important;
+  }
+}

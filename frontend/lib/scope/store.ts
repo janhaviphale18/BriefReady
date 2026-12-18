@@ -1,26 +1,27 @@
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { persist } from "zustand/middleware";
 import { getProject } from "../storage/repository";
-import { dexieStateStorage } from "../storage/stateStorage";
 import { DISPLAY_NAME_KEY } from "../storage/keys";
-import { freezeBaseline } from "./baseline";
+import { baselineReadiness, freezeBaseline } from "./baseline";
 import { applyProposal } from "./changes";
 import { normalizeDisplayName, readStoredDisplayName } from "./displayName";
 import { refreshEvidenceInProject } from "./flows";
 import { approveNode, setNodeStatus, updateNode } from "./graphMutations";
 import type { Project } from "./model";
+import { choosePlanIntoProject } from "./planChoice";
 import { nowIso } from "./project";
-import { applySimulatedPlan } from "./aiApply";
-import { applyVariant } from "./simulate";
+import { buildScenario } from "./scenarios";
 import { stageReady } from "./stages";
 import {
   persistCurrentProject,
   runAnalyse,
   runGuidedExample,
+  runReadChange,
   runReadReply,
   runSimulate,
 } from "./storeFlows";
 import { pushHistory, redoState, undoState } from "./storeHistory";
+import { scopePersistOptions } from "./storePersist";
 import { initialState, type ScopeStore } from "./storeTypes";
 
 export const useScopeStore = create<ScopeStore>()(
@@ -30,12 +31,20 @@ export const useScopeStore = create<ScopeStore>()(
         set({ project, history: pushHistory(get()), future: [], notice, error });
       }
 
-      function commitResult(result: { project: Project; error: string | null }, notice: string) {
+      function commitGraph(result: { graph: Project; error: string | null }, at: string, notice: string) {
+        const project = get().project;
+        if (!project) return;
         if (result.error) {
           set({ error: result.error });
           return;
         }
-        commit(result.project, notice);
+        const next = {
+          ...project,
+          nodes: result.graph.nodes,
+          edges: result.graph.edges,
+          updatedAt: at,
+        };
+        commit(next, notice);
         void get().persistProject();
       }
 
@@ -53,6 +62,7 @@ export const useScopeStore = create<ScopeStore>()(
         },
         setDraftRequest: (value) => set({ draftRequest: value, error: "" }),
         setDraftReply: (value) => set({ draftReply: value, error: "" }),
+        setDraftChange: (value) => set({ draftChange: value, error: "" }),
         dismissSuggestion: (id) =>
           set((state) => ({
             dismissedSuggestions: state.dismissedSuggestions.includes(id)
@@ -70,6 +80,7 @@ export const useScopeStore = create<ScopeStore>()(
         },
         analyse: () => runAnalyse({ set, get, persistProject: () => get().persistProject() }),
         readClientReply: () => runReadReply({ set, get, persistProject: () => get().persistProject() }),
+        readClientChange: () => runReadChange({ set, get, persistProject: () => get().persistProject() }),
         simulate: (decisionId) => runSimulate({ set, get, persistProject: () => get().persistProject() }, decisionId),
         decideProposal: (id, decision, patch) => {
           const project = get().project;
@@ -80,56 +91,54 @@ export const useScopeStore = create<ScopeStore>()(
             set({ error: result.error });
             return;
           }
-          let next = result.project;
           const edited = Boolean(patch?.after?.trim());
-          let notice =
+          const reapproved = Boolean(patch?.reapprove);
+          const notice =
             decision === "accepted"
-              ? edited
-                ? "Change edited and accepted."
-                : "Change accepted."
+              ? reapproved
+                ? "Change accepted and re-approved. Prior approval history kept."
+                : edited
+                  ? "Change edited and accepted."
+                  : "Change accepted."
               : decision === "clarification_requested"
                 ? "Clarification requested."
                 : `Change ${decision}.`;
-          if (decision === "accepted" && get().stage === "drift" && next.baselines.length > 0) {
-            const frozen = freezeBaseline(
-              next,
-              get().displayName,
-              edited ? "Edited client change accepted after baseline." : "Client change accepted after baseline.",
-              nowIso(),
-            );
-            next = frozen.project;
-            notice = `${notice} Baseline v${frozen.baseline.version} frozen; v${frozen.baseline.parentVersion} kept.`;
-          }
-          commit(next, notice);
+          commit(result.project, notice);
           void get().persistProject();
         },
         choosePlan: (decisionId, tag) => {
           const project = get().project;
           if (!project) return;
+          const at = nowIso();
           const simulation = get().simulation;
-          if (simulation?.decisionId === decisionId && simulation.scenario && simulation.source === "ai") {
-            const plan = tag === "a" ? simulation.scenario.planA : simulation.scenario.planB;
-            const result = applySimulatedPlan(
-              project,
-              decisionId,
-              tag,
-              plan,
-              get().displayName,
-              nowIso(),
-              simulation.scenario,
-            );
-            commitResult(result, `Plan ${tag.toUpperCase()} recorded. Its deliverables are proposed, not approved.`);
+          const scenario =
+            simulation?.decisionId === decisionId && simulation.scenario
+              ? simulation.scenario
+              : buildScenario(project, decisionId, at);
+          if (!scenario) {
+            set({ error: "There is no comparison for that claim." });
             return;
           }
-          const result = applyVariant(project, decisionId, tag, get().displayName, nowIso());
-          commitResult(result, `Plan ${tag.toUpperCase()} recorded. Its deliverables are proposed, not approved.`);
+          const result = choosePlanIntoProject(project, decisionId, tag, scenario, get().displayName, at);
+          if (result.error) {
+            set({ error: result.error });
+            return;
+          }
+          commit(result.project, result.notice);
+          void get().persistProject();
         },
         freeze: (note) => {
           const project = get().project;
           if (!project) return;
+          const readiness = baselineReadiness(project);
+          if (!readiness.ok) {
+            set({ error: readiness.reason });
+            return;
+          }
           const at = nowIso();
           const { project: frozen, baseline } = freezeBaseline(project, get().displayName, note, at);
-          commit(frozen, `Baseline v${baseline.version} frozen by ${get().displayName}.`);
+          const warning = readiness.warnings.length > 0 ? " Review the warnings shown beside the receipt." : "";
+          commit(frozen, `Baseline v${baseline.version} frozen by ${get().displayName}.${warning}`);
           void get().persistProject();
         },
         openProject: async (id) => {
@@ -168,9 +177,10 @@ export const useScopeStore = create<ScopeStore>()(
           if (!project) return;
           const at = nowIso();
           const result = approveNode(project, id, get().displayName, at, "");
-          commitResult(
-            { project: { ...project, ...result.graph, updatedAt: at }, error: result.error },
-            `Approved. Recorded for ${get().displayName}.`,
+          commitGraph(
+            { graph: { ...project, ...result.graph }, error: result.error },
+            at,
+            `Confirmed. Recorded for ${get().displayName}.`,
           );
         },
         setStatus: (id, status) => {
@@ -178,8 +188,9 @@ export const useScopeStore = create<ScopeStore>()(
           if (!project) return;
           const at = nowIso();
           const result = setNodeStatus(project, id, status, at, `Marked ${status} by ${get().displayName}.`);
-          commitResult(
-            { project: { ...project, ...result.graph, updatedAt: at }, error: result.error },
+          commitGraph(
+            { graph: { ...project, ...result.graph }, error: result.error },
+            at,
             `Moved to ${status}.`,
           );
         },
@@ -187,9 +198,12 @@ export const useScopeStore = create<ScopeStore>()(
           const project = get().project;
           if (!project) return;
           const at = nowIso();
-          const graph = updateNode(project, id, patch, at, `Edited by ${get().displayName}.`);
-          commit({ ...project, ...graph, updatedAt: at }, "Node updated.");
-          void get().persistProject();
+          const result = updateNode(project, id, patch, at, `Edited by ${get().displayName}.`);
+          commitGraph(
+            { graph: { ...project, ...result.graph }, error: result.error },
+            at,
+            "Item updated. Confirm it again if the change was approved.",
+          );
         },
         refreshEvidence: (id) => {
           const project = get().project;
@@ -225,20 +239,6 @@ export const useScopeStore = create<ScopeStore>()(
         clearNotice: () => set({ notice: "" }),
       };
     },
-    {
-      name: "briefready-scope-v1",
-      storage: createJSONStorage(() => dexieStateStorage),
-      partialize: (state) => ({
-        stage: state.stage,
-        project: state.project,
-        draftRequest: state.draftRequest,
-        draftReply: state.draftReply,
-        displayName: state.displayName,
-        dismissedSuggestions: state.dismissedSuggestions,
-      }),
-      onRehydrateStorage: () => (state) => {
-        state?.setHydrated(true);
-      },
-    },
+    scopePersistOptions,
   ),
 );

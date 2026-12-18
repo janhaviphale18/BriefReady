@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert, ShieldCheck } from "lucide-react";
-import { evidenceCounts } from "@/lib/scope/build";
+import { countLabels, evidenceCounts, scopeCounts, type ScopeCounts } from "@/lib/scope/counts";
 import { graphHealth } from "@/lib/scope/graphHealth";
 import type { Project } from "@/lib/scope/model";
 
@@ -13,7 +13,7 @@ const issueLabels: Record<string, string> = {
   depends_on_cycle: "Dependency loop",
   client_without_evidence: "Client claim without a quote",
   approved_without_support: "Approval without support",
-  approved_inferred: "Inference approved as scope",
+  approved_inferred: "Inference confirmed as scope",
   deliverable_without_producer: "Deliverable has no owner",
   produces_excluded: "Excluded work still produced",
 };
@@ -28,21 +28,23 @@ const structuralCodes = new Set([
   "produces_excluded",
 ]);
 
+const statKeys: Array<keyof ScopeCounts> = [
+  "totalNodes",
+  "decisions",
+  "clientBacked",
+  "approved",
+  "openDecisions",
+  "exclusions",
+  "deferrals",
+  "suggestions",
+];
+
 export function HealthPanel({ project }: { project: Project }) {
   const health = graphHealth(project);
+  const counts = scopeCounts(project);
   const evidence = evidenceCounts(project);
   const structural = health.issues.filter((issue) => structuralCodes.has(issue.code));
   const semantic = health.issues.filter((issue) => !structuralCodes.has(issue.code));
-  const stats: Array<[string, number, string]> = [
-    ["Nodes", health.totalNodes, "ink"],
-    ["Approved scope", health.approvedScope, "confirmed"],
-    ["Open decisions", health.openDecisions, health.openDecisions > 0 ? "unclear" : "ink"],
-    ["Unsupported approvals", health.unsupportedApproved, health.unsupportedApproved > 0 ? "missing" : "ink"],
-    ["Inferred, awaiting you", health.inferredAwaitingApproval, health.inferredAwaitingApproval > 0 ? "unclear" : "ink"],
-    ["Blocked deliverables", health.blockedDeliverables, health.blockedDeliverables > 0 ? "missing" : "ink"],
-    ["Quotes verified", evidence.verified, "confirmed"],
-    ["Quotes unverified", evidence.unverified, evidence.unverified > 0 ? "missing" : "ink"],
-  ];
 
   const groups: Array<[string, string, typeof structural]> = [
     [
@@ -52,7 +54,7 @@ export function HealthPanel({ project }: { project: Project }) {
     ],
     [
       "Meaning",
-      semantic.length === 0 ? "Every client claim has a quote and every approval has support." : `${semantic.length} meaning problem${semantic.length === 1 ? "" : "s"}.`,
+      semantic.length === 0 ? "Every client claim has a quote and every confirmation has support." : `${semantic.length} meaning problem${semantic.length === 1 ? "" : "s"}.`,
       semantic,
     ],
   ];
@@ -64,14 +66,20 @@ export function HealthPanel({ project }: { project: Project }) {
         <h3 className="text-sm font-bold">Graph health</h3>
       </div>
       <dl className="grid grid-cols-2 gap-1.5">
-        {stats.map(([label, value, tone]) => (
-          <div key={label} className="rounded-lg border border-ink/10 bg-fog px-2.5 py-2">
-            <dt className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink/70">{label}</dt>
-            <dd className={`font-display text-xl font-extrabold ${tone === "missing" ? "text-missing" : tone === "unclear" ? "text-unclear" : tone === "confirmed" ? "text-confirmed" : ""}`}>
-              {value}
-            </dd>
+        {statKeys.map((key) => (
+          <div key={key} className="rounded-lg border border-ink/10 bg-fog px-2.5 py-2" title={countLabels[key].hint}>
+            <dt className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink/70">{countLabels[key].label}</dt>
+            <dd className="font-display text-xl font-extrabold text-ink">{counts[key]}</dd>
           </div>
         ))}
+        <div className="rounded-lg border border-ink/10 bg-fog px-2.5 py-2" title="Quotes found character for character in a stored client message.">
+          <dt className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink/70">quotes found</dt>
+          <dd className="font-display text-xl font-extrabold text-confirmed">{evidence.verified}</dd>
+        </div>
+        <div className="rounded-lg border border-ink/10 bg-fog px-2.5 py-2" title="Quotes that no longer match their stored source message.">
+          <dt className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink/70">quotes not found</dt>
+          <dd className="font-display text-xl font-extrabold text-missing">{evidence.unverified}</dd>
+        </div>
       </dl>
 
       {groups.map(([title, summary, issues]) => (
@@ -97,9 +105,7 @@ export function HealthPanel({ project }: { project: Project }) {
                   {issue.message}
                 </li>
               ))}
-              {issues.length > 4 && (
-                <li className="text-[11px] text-ink/70">Plus {issues.length - 4} more.</li>
-              )}
+              {issues.length > 4 && <li className="text-[11px] text-ink/70">Plus {issues.length - 4} more.</li>}
             </ul>
           )}
         </div>

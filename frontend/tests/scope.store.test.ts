@@ -1,32 +1,32 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { freezeBaseline } from "@/lib/scope/baseline";
-import { proposalFromLegacy } from "@/lib/scope/changes";
+import { proposalFromPatch } from "@/lib/scope/changes";
+import { approveNode } from "@/lib/scope/graphMutations";
 import { messageId, nodeId } from "@/lib/scope/ids";
+import { initialState } from "@/lib/scope/storeTypes";
 import { useScopeStore } from "@/lib/scope/store";
-import { proposal } from "./fixtures";
+import { demoReply, replyPatch } from "./fixtures";
 import { makeProject, scopeAt } from "./scopeFixtures";
 
 function reset() {
+  localStorage.clear();
   useScopeStore.setState({
+    ...initialState,
     hydrated: true,
     stage: "label",
     project: makeProject(),
-    draftRequest: "",
-    draftReply: "",
     displayName: "Asha",
-    analysing: false,
-    reading: false,
-    saving: false,
-    error: "",
-    notice: "",
-    history: [],
-    future: [],
   });
+}
+
+function approvedProject() {
+  const base = makeProject();
+  const graph = approveNode(base, nodeId("decision", "content"), "Asha", scopeAt, "").graph;
+  return { ...base, ...graph };
 }
 
 describe("scope store", () => {
   beforeEach(() => {
-    localStorage.clear();
     reset();
   });
 
@@ -71,7 +71,7 @@ describe("scope store", () => {
 
   it("re-checks a migrated quote and updates its offsets", () => {
     const project = makeProject();
-    const content = project.nodes.find((node) => node.decisionKey === "content");
+    const content = project.nodes.find((node) => node.id === nodeId("decision", "content"));
     const migrated = {
       ...project,
       nodes: project.nodes.map((node) =>
@@ -90,50 +90,26 @@ describe("scope store", () => {
 
   it("does not approve through the plain status setter", () => {
     useScopeStore.getState().setStatus(nodeId("decision", "booking"), "approved");
-    expect(useScopeStore.getState().error).toContain("approveNode");
+    expect(useScopeStore.getState().error).toContain("Use approve");
     expect(useScopeStore.getState().project?.nodes.find((node) => node.id === nodeId("decision", "booking"))?.status).toBe(
       "open",
     );
   });
 
   it("blocks a new reply while a change is pending", async () => {
+    const base = makeProject();
+    const replyId = messageId("reply", demoReply, 0);
     const project = {
-      ...makeProject(),
-      proposals: [
-        {
-          id: "change-1",
-          projectId: "project-1",
-          sourceMessageId: "msg-1",
-          summary: "A change",
-          changes: [
-            {
-              type: "modification" as const,
-              quote: "soon",
-              targetNodeIds: [nodeId("decision", "booking")],
-              before: "Unclear",
-              after: "Confirmed",
-              proposedType: "decision" as const,
-              proposedTitle: "Booking",
-              proposedStatus: "stated" as const,
-            },
-          ],
-          impact: {
-            deliverables: [],
-            dependencies: [],
-            openDecisions: [],
-            acceptance: [],
-            questions: [],
-            affectedNodeIds: [],
-          },
-          status: "pending" as const,
-          createdAt: scopeAt,
-          decidedAt: null,
-          decidedBy: null,
-          decisionNote: "",
-        },
-      ],
+      ...base,
+      messages: [...base.messages, { id: replyId, kind: "reply" as const, text: demoReply, receivedAt: scopeAt, sampleKey: null }],
     };
-    useScopeStore.setState({ project, draftReply: "Yes, live slots." });
+    const change = proposalFromPatch(
+      project,
+      replyPatch({ targetNodeId: nodeId("decision", "booking") }),
+      replyId,
+      0,
+    );
+    useScopeStore.setState({ project: { ...project, proposals: [change] }, draftReply: "Yes, live slots." });
     await useScopeStore.getState().readClientReply();
     expect(useScopeStore.getState().error).toContain("Decide the pending changes");
   });
@@ -151,33 +127,30 @@ describe("scope store", () => {
     expect(useScopeStore.getState().future).toHaveLength(0);
   });
 
-  it("freezes baseline v2 when a drift change is accepted and keeps v1", () => {
-    const reply = "Customers must choose a time slot.";
-    const replyId = messageId("reply", reply, 0);
-    const base = makeProject();
+  it("accepts a drift change without auto-freezing, then freezes v2 explicitly", () => {
+    const base = approvedProject();
+    const { project: frozen } = freezeBaseline(base, "Asha", "First", scopeAt);
+    const replyId = messageId("reply", demoReply, 0);
     const withMessage = {
-      ...base,
-      messages: [...base.messages, { id: replyId, kind: "reply" as const, text: reply, receivedAt: scopeAt, sampleKey: null }],
+      ...frozen,
+      messages: [...frozen.messages, { id: replyId, kind: "reply" as const, text: demoReply, receivedAt: scopeAt, sampleKey: null }],
     };
-    const change = proposalFromLegacy(
+    const change = proposalFromPatch(
       withMessage,
-      proposal("booking", {
-        quote: reply,
-        after: { status: "Confirmed", value: "Live time slots" },
-        reason: "The client now states the outcome.",
-      }),
+      replyPatch({ targetNodeId: nodeId("decision", "booking") }),
       replyId,
       0,
     );
-    const { project } = freezeBaseline({ ...withMessage, proposals: [change] }, "Asha", "Agreed", scopeAt);
-    useScopeStore.setState({ project, stage: "drift", future: [] });
+    useScopeStore.setState({ project: { ...withMessage, proposals: [change] }, stage: "drift", future: [] });
     useScopeStore.getState().decideProposal(change.id, "accepted");
+    expect(useScopeStore.getState().project?.baselines).toHaveLength(1);
+    expect(useScopeStore.getState().project?.proposals[0]?.status).toBe("accepted");
+    useScopeStore.getState().freeze("Second version");
     const state = useScopeStore.getState();
     expect(state.project?.baselines).toHaveLength(2);
     expect(state.project?.baselines[0]?.version).toBe(1);
     expect(state.project?.baselines[1]?.version).toBe(2);
     expect(state.project?.baselines[1]?.parentVersion).toBe(1);
     expect(state.notice).toContain("Baseline v2 frozen");
-    expect(state.project?.proposals[0]?.status).toBe("accepted");
   });
 });

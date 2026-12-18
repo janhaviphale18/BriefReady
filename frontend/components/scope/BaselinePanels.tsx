@@ -7,7 +7,7 @@ import { EvidenceBadge } from "@/components/scope/ScopeBadges";
 import { exportFileName, exportProject, parseProjectFile } from "@/lib/scope/exportImport";
 import type { Project } from "@/lib/scope/model";
 import { useScopeStore } from "@/lib/scope/store";
-import { copyText, downloadText, formatDateTime } from "@/lib/format";
+import { copyText, downloadText, formatLocalDateTime } from "@/lib/format";
 
 export function EvidenceTable({ project }: { project: Project }) {
   const refreshEvidence = useScopeStore((state) => state.refreshEvidence);
@@ -30,7 +30,7 @@ export function EvidenceTable({ project }: { project: Project }) {
           <tr className="border-b border-ink/10 text-[10px] uppercase tracking-[0.1em] text-ink/70">
             <th scope="col" className="py-2 pr-3 font-bold">Node</th>
             <th scope="col" className="py-2 pr-3 font-bold">Quote</th>
-            <th scope="col" className="py-2 pr-3 font-bold">Status</th>
+            <th scope="col" className="py-2 pr-3 font-bold">Evidence level</th>
             <th scope="col" className="py-2 font-bold">Action</th>
           </tr>
         </thead>
@@ -42,7 +42,9 @@ export function EvidenceTable({ project }: { project: Project }) {
               <td className="py-2 pr-3">
                 <EvidenceBadge status={node.evidence?.status ?? "none"} />
                 <p className="mt-1 text-[10px] text-ink/70">
-                  Characters {node.evidence?.start}–{node.evidence?.end}
+                  {node.evidence?.status === "verified"
+                    ? "Exact words found in the stored source message."
+                    : "Not found in the stored source message."}
                 </p>
               </td>
               <td className="py-2">
@@ -69,7 +71,7 @@ export function HistoryList({ project }: { project: Project }) {
         <li key={entry.id} className="rounded-lg border border-ink/10 bg-fog px-3 py-2 text-xs leading-relaxed">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-bold uppercase tracking-wide text-cobalt">{entry.kind}</span>
-            <span className="text-ink/70">{formatDateTime(entry.at)}</span>
+            <span className="text-ink/70">{formatLocalDateTime(entry.at)}</span>
             <span className="text-ink/70">· {entry.actor}</span>
           </div>
           <p className="mt-0.5 font-semibold text-ink/80">{entry.title}</p>

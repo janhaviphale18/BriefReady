@@ -1,4 +1,4 @@
-import { admissionId, hash64, messageId, nodeId } from "./ids";
+import { admissionId, edgeId, hash64, messageId, nodeId } from "./ids";
 import type {
   LegacyLedgerEntry,
   LegacyReplyRound,
@@ -9,7 +9,28 @@ import type {
 } from "./legacySchema";
 import type { Admission, NodeStatus, Project, ScopeEdge, ScopeGraph, ScopeNode } from "./model";
 import { locateQuote, unverifiedEvidence } from "./quote";
-import { linkDependencies } from "./templateGraph";
+import { decisionTemplateByKey } from "./templates";
+
+function linkLegacyDependencies(nodes: ScopeNode[], at: string): ScopeEdge[] {
+  const present = new Set(nodes.map((node) => node.decisionKey).filter((key): key is string => key !== null));
+  const added: ScopeEdge[] = [];
+  for (const key of present) {
+    const template = decisionTemplateByKey.get(key);
+    if (!template) continue;
+    for (const dependency of template.dependsOn) {
+      if (!present.has(dependency)) continue;
+      added.push({
+        id: edgeId("depends_on", nodeId("decision", key), nodeId("decision", dependency)),
+        type: "depends_on",
+        from: nodeId("decision", key),
+        to: nodeId("decision", dependency),
+        note: "",
+        createdAt: at,
+      });
+    }
+  }
+  return added;
+}
 
 export type { LegacyLibraryFile, LegacySavedBrief, LegacyWorkspaceFile } from "./legacySchema";
 export { parseLegacyLibrary, parseLegacyWorkspace } from "./legacySchema";
@@ -105,7 +126,7 @@ function snapshotGraph(
     requirementNode(requirement, request, brief.createdAt, brief.updatedAt, actor, requestMessageId),
   );
   const edges: ScopeEdge[] = [];
-  for (const edge of linkDependencies(nodes, edges, brief.createdAt)) edges.push(edge);
+  for (const edge of linkLegacyDependencies(nodes, brief.createdAt)) edges.push(edge);
 
   (brief.data.replyRounds ?? []).forEach((round: LegacyReplyRound, index) => {
     messages.push({

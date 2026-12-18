@@ -2,7 +2,7 @@
 
 import { ArrowRight, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { formatDateTime } from "@/lib/format";
+import { formatLocalDateTime } from "@/lib/format";
 import type { ProjectSummary } from "@/lib/storage/repository";
 
 const engineLabels: Record<string, string> = {
@@ -37,7 +37,7 @@ export function ProjectRow({
               {engineLabels[project.engine ?? ""] ?? "Unknown engine"}
             </span>
             <span className="rounded-full bg-ink/5 px-2 py-0.5">
-              Updated {formatDateTime(project.updatedAt)}
+              Updated {formatLocalDateTime(project.updatedAt)}
             </span>
           </div>
         </div>

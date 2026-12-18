@@ -1,29 +1,26 @@
-import { decisionTemplateByKey } from "./templates";
+import { decisionTemplates } from "./templates";
 import type { Project } from "./model";
 
 export interface TemplateSuggestion {
   id: string;
+  key: string;
   title: string;
   question: string;
-  currentValue: string;
 }
 
 export function templateSuggestions(project: Project): TemplateSuggestion[] {
-  return project.nodes
-    .filter(
-      (node) =>
-        node.type === "decision" &&
-        node.origin === "template" &&
-        (node.status === "open" || node.status === "deferred"),
-    )
-    .map((node) => {
-      const template = node.decisionKey ? decisionTemplateByKey.get(node.decisionKey) : undefined;
-      return {
-        id: node.id,
-        title: node.title,
-        question: template?.question ?? `What should “${node.title}” be?`,
-        currentValue: node.detail,
-      };
-    })
-    .slice(0, 24);
+  const covered = new Set(
+    project.nodes
+      .map((node) => node.decisionKey)
+      .filter((key): key is string => Boolean(key)),
+  );
+  return decisionTemplates
+    .filter((template) => !covered.has(template.key))
+    .slice(0, 24)
+    .map((template) => ({
+      id: `suggestion_${template.key}`,
+      key: template.key,
+      title: template.title,
+      question: template.question,
+    }));
 }

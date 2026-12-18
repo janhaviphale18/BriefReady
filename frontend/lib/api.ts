@@ -2,21 +2,19 @@ import {
   analysisResponseSchema,
   errorResponseSchema,
   healthResponseSchema,
-  replyContextSchema,
   replyResponseSchema,
   simulateResponseSchema,
+  verifyResponseSchema,
 } from "./apiSchemas";
 import type {
   AnalysisResponse,
   HealthResponse,
-  Proposal,
-  ReplyContext,
+  ReplyNodeInput,
   ReplyResponse,
   SimulateContext,
   SimulateResponse,
+  VerifyResponse,
 } from "./types";
-
-export { analysisResponseSchema, healthResponseSchema } from "./apiSchemas";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -77,25 +75,39 @@ export async function analyzeRequest(request: string): Promise<AnalysisResponse>
   return parsed.data;
 }
 
+export async function verifyClaims(
+  request: string,
+  claims: AnalysisResponse["claims"],
+): Promise<VerifyResponse> {
+  const raw = await postJson("/api/verify", {
+    request,
+    claims: claims.map((claim) => ({
+      id: claim.id,
+      title: claim.title,
+      value: claim.value,
+      category: claim.category,
+      quote: claim.quote,
+    })),
+  });
+  const parsed = verifyResponseSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new ApiError(502, "BAD_RESPONSE", "The verifier returned an unexpected result.");
+  }
+  return parsed.data;
+}
+
 export async function readReply(
   request: string,
   reply: string,
-  requirements: Array<{ decisionKey: string; status: string; value: string }>,
-  context?: ReplyContext,
+  nodes: ReplyNodeInput[],
+  messages: Array<{ role?: string; text: string }>,
 ): Promise<ReplyResponse> {
-  const body = replyContextSchema.safeParse(context ?? {});
-  const raw = await postJson("/api/reply", {
-    request,
-    reply,
-    requirements,
-    ...(body.success && context ? { context: body.data } : {}),
-  });
+  const raw = await postJson("/api/reply", { request, reply, nodes, messages });
   const parsed = replyResponseSchema.safeParse(raw);
   if (!parsed.success) {
     throw new ApiError(502, "BAD_RESPONSE", "The server returned an unexpected result. The reply is kept.");
   }
-  const proposals: Proposal[] = parsed.data.proposals.map((proposal) => ({ ...proposal, verdict: "pending" }));
-  return { ...parsed.data, proposals };
+  return parsed.data;
 }
 
 export async function simulateDecision(context: SimulateContext): Promise<SimulateResponse> {
@@ -105,7 +117,7 @@ export async function simulateDecision(context: SimulateContext): Promise<Simula
     throw new ApiError(
       502,
       "BAD_RESPONSE",
-      "The server returned an unexpected simulation. The template plans are still available.",
+      "The server returned an unexpected simulation. No node was changed.",
     );
   }
   return parsed.data;

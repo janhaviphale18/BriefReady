@@ -1,3 +1,4 @@
+﻿import { isCriticalDecision } from "./evidence";
 import { admissionId, baselineId } from "./ids";
 import type { Baseline, GraphSnapshot, Project, ScopeNode } from "./model";
 
@@ -11,12 +12,16 @@ export interface DriftItem {
   after: string;
 }
 
-function nodeMap(snapshot: GraphSnapshot): Map<string, ScopeNode> {
-  return new Map(snapshot.nodes.map((node) => [node.id, node]));
+function cloneSnapshot(snapshot: GraphSnapshot): GraphSnapshot {
+  return JSON.parse(JSON.stringify(snapshot)) as GraphSnapshot;
 }
 
 export function snapshotOf(project: Project): GraphSnapshot {
-  return { messages: project.messages, nodes: project.nodes, edges: project.edges };
+  return cloneSnapshot({ messages: project.messages, nodes: project.nodes, edges: project.edges });
+}
+
+function nodeMap(snapshot: GraphSnapshot): Map<string, ScopeNode> {
+  return new Map(snapshot.nodes.map((node) => [node.id, node]));
 }
 
 export function diffSnapshots(previous: GraphSnapshot | null, current: GraphSnapshot): DriftItem[] {
@@ -24,7 +29,6 @@ export function diffSnapshots(previous: GraphSnapshot | null, current: GraphSnap
   const before = nodeMap(previous);
   const after = nodeMap(current);
   const items: DriftItem[] = [];
-
   for (const node of current.nodes) {
     const old = before.get(node.id);
     if (!old) {
@@ -42,8 +46,8 @@ export function diffSnapshots(previous: GraphSnapshot | null, current: GraphSnap
         kind: "evidence",
         nodeId: node.id,
         title: node.title,
-        before: old.evidence?.status ?? "none",
-        after: node.evidence?.status ?? "none",
+        before: old.evidence ? "Quote found" : "No quote",
+        after: node.evidence ? "Quote found" : "No quote",
       });
     }
   }
@@ -52,17 +56,16 @@ export function diffSnapshots(previous: GraphSnapshot | null, current: GraphSnap
       items.push({ kind: "removed", nodeId: node.id, title: node.title, before: node.status, after: "" });
     }
   }
-
-  const edgeIds = new Set(current.edges.map((edge) => edge.id));
-  const previousEdgeIds = new Set(previous.edges.map((edge) => edge.id));
+  const currentEdges = new Set(current.edges.map((edge) => edge.id));
+  const previousEdges = new Set(previous.edges.map((edge) => edge.id));
   for (const edge of current.edges) {
-    if (!previousEdgeIds.has(edge.id)) {
-      items.push({ kind: "relation", nodeId: edge.id, title: edge.type, before: "", after: "added" });
+    if (!previousEdges.has(edge.id)) {
+      items.push({ kind: "relation", nodeId: edge.id, title: edge.type.replaceAll("_", " "), before: "", after: "added" });
     }
   }
   for (const edge of previous.edges) {
-    if (!edgeIds.has(edge.id)) {
-      items.push({ kind: "relation", nodeId: edge.id, title: edge.type, before: "removed", after: "" });
+    if (!currentEdges.has(edge.id)) {
+      items.push({ kind: "relation", nodeId: edge.id, title: edge.type.replaceAll("_", " "), before: "removed", after: "" });
     }
   }
   return items;
@@ -78,6 +81,50 @@ export function driftSinceBaseline(project: Project): DriftItem[] {
   return diffSnapshots(baseline.graph, snapshotOf(project));
 }
 
+export function baselineReadiness(project: Project | null): { ok: boolean; reason: string; warnings: string[] } {
+  if (!project) return { ok: false, reason: "Paste and check a request first.", warnings: [] };
+  const approved = project.nodes.filter((node) => node.status === "approved");
+  if (approved.length === 0) {
+    return { ok: false, reason: "Confirm at least one item by you before freezing a baseline.", warnings: [] };
+  }
+  const warnings: string[] = [];
+  const critical = project.nodes.filter(isCriticalDecision);
+  if (critical.length > 0) {
+    warnings.push(
+      `${critical.length} critical decision${critical.length === 1 ? "" : "s"} still unresolved: ${critical
+        .slice(0, 4)
+        .map((node) => node.title)
+        .join(", ")}.`,
+    );
+  }
+  const weak = project.nodes.filter(
+    (node) => node.status === "stated" && (node.support === "unclear" || node.support === "contradicted"),
+  );
+  if (weak.length > 0) {
+    warnings.push(
+      `${weak.length} stated item${weak.length === 1 ? "" : "s"} did not fully match the quote and remain open.`,
+    );
+  }
+  const unverified = project.nodes.filter((node) => node.evidence?.status === "unverified").length;
+  if (unverified > 0) warnings.push(`${unverified} quote${unverified === 1 ? "" : "s"} not found in the source message.`);
+  if (project.baselines.length > 0 && driftSinceBaseline(project).length === 0) {
+    warnings.push("Nothing changed since the last baseline. A new version would repeat the same snapshot.");
+  }
+  return { ok: true, reason: "", warnings };
+}
+
+function freezeChangelog(parent: Baseline | null, snapshot: GraphSnapshot): string[] {
+  const items = diffSnapshots(parent?.graph ?? null, snapshot).slice(0, 40).map((item) => {
+    if (item.kind === "added") return `Added ${item.title}`;
+    if (item.kind === "removed") return `Removed ${item.title}`;
+    if (item.kind === "status") return `${item.title}: ${item.before} to ${item.after}`;
+    if (item.kind === "wording") return `Reworded ${item.title}`;
+    if (item.kind === "evidence") return `Evidence for ${item.title}: ${item.before} to ${item.after}`;
+    return `Relation ${item.title} ${item.after || item.before}`;
+  });
+  return items.length > 0 ? items : ["First baseline."];
+}
+
 export function freezeBaseline(
   project: Project,
   actor: string,
@@ -87,16 +134,6 @@ export function freezeBaseline(
   const parent = latestBaseline(project);
   const version = project.baselines.length + 1;
   const snapshot = snapshotOf(project);
-  const changelog = diffSnapshots(parent?.graph ?? null, snapshot)
-    .slice(0, 40)
-    .map((item) => {
-      if (item.kind === "added") return `Added ${item.title}`;
-      if (item.kind === "removed") return `Removed ${item.title}`;
-      if (item.kind === "status") return `${item.title}: ${item.before} to ${item.after}`;
-      if (item.kind === "wording") return `Reworded ${item.title}`;
-      if (item.kind === "evidence") return `Evidence ${item.title}: ${item.before} to ${item.after}`;
-      return `Relation ${item.title} ${item.after || item.before}`;
-    });
   const baseline: Baseline = {
     id: baselineId(project.id, version),
     version,
@@ -104,7 +141,7 @@ export function freezeBaseline(
     graph: snapshot,
     createdAt: at,
     approval: { approvedBy: actor, approvedAt: at, note: note.slice(0, 300) },
-    changelog: changelog.length > 0 ? changelog : ["First baseline."],
+    changelog: freezeChangelog(parent, snapshot),
     parentVersion: parent?.version ?? null,
   };
   return {
@@ -119,7 +156,7 @@ export function freezeBaseline(
           kind: "baseline",
           at,
           title: `Baseline v${version} frozen`,
-          detail: `${snapshot.nodes.length} nodes, ${snapshot.edges.length} relations. Approved by ${actor}.`,
+          detail: `${snapshot.nodes.length} nodes and ${snapshot.edges.length} relations. Confirmed by ${actor}.`,
           quote: null,
           actor,
         },
@@ -129,94 +166,4 @@ export function freezeBaseline(
   };
 }
 
-function section(title: string, lines: string[]): string {
-  return [`## ${title}`, "", ...(lines.length > 0 ? lines : ["_None._"]), ""].join("\n");
-}
 
-function decisionLines(project: Project, statuses: string[]): string[] {
-  return project.nodes
-    .filter((node) => node.type === "decision" && statuses.includes(node.status))
-    .map((node) => `- **${node.title}**: ${node.detail || "No detail."} (${node.status})`);
-}
-
-function nodeLines(project: Project, type: ScopeNode["type"], statuses: string[]): string[] {
-  return project.nodes
-    .filter(
-      (node) => node.type === type && statuses.includes(node.status) && node.origin !== "template",
-    )
-    .map((node) => `- ${node.title}: ${node.status}${node.origin === "inferred" ? " (inferred)" : ""}`);
-}
-
-function approvalHistory(project: Project): string[] {
-  const lines: string[] = [];
-  for (const node of project.nodes) {
-    for (const entry of node.history) {
-      if (entry.action !== "approved") continue;
-      lines.push(`- ${node.title}: ${entry.note || "Approved"} (${entry.at})`);
-    }
-  }
-  return lines.slice(-40);
-}
-
-export function receiptMarkdown(project: Project, baseline: Baseline | null): string {
-  const approved = decisionLines(project, ["approved"]);
-  const open = decisionLines(project, ["open", "proposed", "conflicted", "deferred"]);
-  const excluded = decisionLines(project, ["excluded"]);
-  const stated = decisionLines(project, ["stated"]);
-  const statements = nodeLines(project, "statement", ["stated", "approved"]);
-  const deliverables = nodeLines(project, "deliverable", ["approved"]);
-  const proposedDeliverables = nodeLines(project, "deliverable", ["proposed", "open", "deferred"]);
-  const acceptance = nodeLines(project, "acceptance", ["approved"]);
-  const inferred = project.nodes
-    .filter((node) => node.origin === "inferred" && node.status !== "approved")
-    .slice(0, 40)
-    .map((node) => `- ${node.title} (${node.status})`);
-  const templates = project.nodes
-    .filter((node) => node.origin === "template")
-    .slice(0, 40)
-    .map((node) => `- ${node.title} (${node.type}, ${node.status})`);
-  const evidence = project.nodes
-    .filter((node) => node.evidence)
-    .map(
-      (node) =>
-        `- ${node.title}: “${node.evidence?.quote ?? ""}” (${node.evidence?.status ?? "none"}, characters ${
-          node.evidence?.start ?? 0
-        }-${node.evidence?.end ?? 0})`,
-    );
-  const approval = baseline
-    ? [`- Version ${baseline.version} frozen ${baseline.approval.approvedAt} by ${baseline.approval.approvedBy}.`]
-    : ["- No baseline frozen yet."];
-  const history = approvalHistory(project);
-  const drift = baseline
-    ? driftSinceBaseline(project).map((item) => `- ${item.kind}: ${item.title} (${item.before} to ${item.after})`)
-    : [];
-  const label =
-    project.sampleKey !== null
-      ? "Sample request. Rule-based result, not an AI call on the client text."
-      : project.engine === "rules"
-        ? "Rules-engine result. Limited extraction, not AI parity."
-        : `Engine: ${project.engine ?? "unknown"}.`;
-
-  return [
-    `# Scope receipt: ${project.name}`,
-    "",
-    `${label}`,
-    `Project ID: ${project.id}`,
-    `Updated: ${project.updatedAt}`,
-    "",
-    section("Agreed scope", approved),
-    section("Open decisions", open),
-    section("Excluded", excluded),
-    section("Stated by the client, not approved", stated),
-    section("Client statements", statements),
-    section("Deliverables, approved only", deliverables),
-    section("Deliverables still proposed", proposedDeliverables),
-    section("Acceptance tests, approved only", acceptance),
-    section("Inferred, awaiting your decision", inferred),
-    section("Template suggestions, not client requests", templates),
-    section("Evidence ledger", evidence),
-    section("Approval", approval),
-    section("Approval history", history),
-    section("Drift since baseline", drift),
-  ].join("\n");
-}

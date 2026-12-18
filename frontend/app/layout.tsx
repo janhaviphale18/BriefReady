@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Instrument_Sans } from "next/font/google";
 import "./globals.css";
+import "./scope-flow.css";
+import "./print.css";
 
 const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],

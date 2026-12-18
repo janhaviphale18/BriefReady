@@ -14,8 +14,10 @@ import { GraphStage } from "@/components/scope/GraphStage";
 import { SimulateStage } from "@/components/scope/SimulateStage";
 import { ReplyStage } from "@/components/scope/ReplyStage";
 import { BaselineStage } from "@/components/scope/BaselineStage";
+import { DriftStage } from "@/components/scope/DriftStage";
+import { CountChips } from "@/components/scope/CountChips";
 import { sampleByKey } from "@/lib/samples";
-import { evidenceCounts } from "@/lib/scope/build";
+import { evidenceCounts } from "@/lib/scope/counts";
 import { stageInfo } from "@/lib/scope/stages";
 import { useScopeStore } from "@/lib/scope/store";
 
@@ -32,6 +34,7 @@ export function ScopeShell({ initialSample }: { initialSample?: string }) {
   const stage = useScopeStore((state) => state.stage);
   const project = useScopeStore((state) => state.project);
   const saving = useScopeStore((state) => state.saving);
+  const draftChange = useScopeStore((state) => state.draftChange);
   const draftRequest = useScopeStore((state) => state.draftRequest);
   const draftReply = useScopeStore((state) => state.draftReply);
   const setDraftRequest = useScopeStore((state) => state.setDraftRequest);
@@ -74,13 +77,10 @@ export function ScopeShell({ initialSample }: { initialSample?: string }) {
   }
 
   const evidence = project ? evidenceCounts(project) : { verified: 0, unverified: 0 };
-  const decisions = project ? project.nodes.filter((node) => node.type === "decision") : [];
-  const approved = decisions.filter((node) => node.status === "approved").length;
-  const open = decisions.filter((node) => node.status === "open" || node.status === "proposed" || node.status === "conflicted").length;
-  const deferred = decisions.filter((node) => node.status === "deferred").length;
-  const excluded = decisions.filter((node) => node.status === "excluded").length;
   const draftKept =
-    (stage === "paste" && draftRequest.trim().length > 0) || (stage !== "paste" && draftReply.trim().length > 0);
+    (stage === "paste" && draftRequest.trim().length > 0) ||
+    (stage !== "paste" && draftReply.trim().length > 0) ||
+    (stage === "drift" && draftChange.trim().length > 0);
   const engineLabel = project
     ? project.sampleKey
       ? engineLabels.sample
@@ -117,17 +117,7 @@ export function ScopeShell({ initialSample }: { initialSample?: string }) {
             </h1>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {project && <span className="chip">{engineLabel}</span>}
-              {project && <span className="chip">{project.nodes.length} nodes</span>}
-              {project && <span className="chip">{approved} approved</span>}
-              {project && <span className="chip">{open} open</span>}
-              {project && <span className="chip">{deferred} deferred</span>}
-              {project && <span className="chip">{excluded} excluded</span>}
-              {evidence.verified > 0 && (
-                <span className="chip border-confirmed/25 text-confirmed">{evidence.verified} quotes verified</span>
-              )}
-              {evidence.unverified > 0 && (
-                <span className="chip border-missing/25 text-missing">{evidence.unverified} quotes unverified</span>
-              )}
+              {project && <CountChips project={project} />}
               {draftKept && <span className="chip">Draft kept in this browser</span>}
               {saving && <span className="chip">Saving…</span>}
             </div>
@@ -145,12 +135,12 @@ export function ScopeShell({ initialSample }: { initialSample?: string }) {
             <p className="flex items-start gap-2 rounded-xl border border-ink/10 bg-white px-3.5 py-2.5 text-[11px] leading-relaxed text-ink/70">
               <Info className="mt-0.5 size-4 shrink-0 text-cobalt" aria-hidden="true" />
               Website scope only. Internal business systems such as accounting, stock or staff rota software are not
-              modelled. An approved item needs a verified quote or an explicit approval by you.
+              modelled. A confirmed item needs a quote found in the source message or an explicit approval by you.
             </p>
           )}
           {project && evidence.unverified > 0 && (
             <p className="rounded-xl border border-missing/25 bg-missing/5 px-3.5 py-2.5 text-[11px] font-semibold leading-relaxed text-missing">
-              {evidence.unverified} migrated quote{evidence.unverified === 1 ? "" : "s"} still unverified. Open Baseline
+              {evidence.unverified} quote{evidence.unverified === 1 ? "" : "s"} not found in {evidence.unverified === 1 ? "its" : "their"} source message. Open Baseline
               → Evidence and re-check each one before you rely on it.
             </p>
           )}
@@ -164,7 +154,7 @@ export function ScopeShell({ initialSample }: { initialSample?: string }) {
           {stage === "simulate" && <SimulateStage />}
           {stage === "reply" && <ReplyStage />}
           {stage === "baseline" && <BaselineStage />}
-          {stage === "drift" && <ReplyStage mode="drift" />}
+          {stage === "drift" && <DriftStage />}
         </div>
       </main>
 

@@ -5,14 +5,17 @@ import { Crosshair, GitBranch, List, Search, ShieldCheck } from "lucide-react";
 import { GraphCanvas } from "@/components/scope/GraphCanvas";
 import { HealthPanel } from "@/components/scope/HealthPanel";
 import { NodeInspector } from "@/components/scope/NodeInspector";
+import { CountChips } from "@/components/scope/CountChips";
+import { edgePalette } from "@/lib/scope/graphTheme";
 import { searchNodes, type GraphFilter } from "@/lib/scope/search";
 import { useScopeStore } from "@/lib/scope/store";
 
-const edgeLegend: Array<[string, string]> = [
+const edgeLegend: Array<[keyof typeof edgePalette, string]> = [
   ["produces", "Decision creates a deliverable"],
   ["requires_test", "Deliverable needs this acceptance test"],
   ["depends_on", "Decision waits on another decision"],
   ["blocks", "Open question blocks a decision"],
+  ["supported_by", "Item is supported by its evidence"],
 ];
 
 type Filter = GraphFilter;
@@ -20,7 +23,7 @@ type Filter = GraphFilter;
 const filters: Array<{ id: Filter; label: string }> = [
   { id: "all", label: "All" },
   { id: "open", label: "Open / deferred" },
-  { id: "approved", label: "Approved" },
+  { id: "approved", label: "Confirmed" },
   { id: "excluded", label: "Excluded" },
   { id: "template", label: "Template" },
 ];
@@ -50,15 +53,22 @@ export function GraphStage() {
     <div className="grid gap-4 xl:grid-cols-[250px_minmax(0,1fr)_310px]">
       <div className="space-y-4 xl:sticky xl:top-20 xl:self-start">
         <HealthPanel project={project} />
-        <section className="panel">
-          <p className="flex items-center gap-1.5 text-xs font-bold">
+        <section className="panel bg-white" aria-label="Relation legend">
+          <p className="flex items-center gap-1.5 text-xs font-bold text-ink">
             <GitBranch className="size-4 text-cobalt" aria-hidden="true" />
             Relation key
           </p>
           <ul className="mt-2 space-y-1.5">
             {edgeLegend.map(([type, text]) => (
-              <li key={type} className="text-[11px] leading-relaxed text-ink/70">
-                <span className="font-mono font-semibold text-ink/80">{type.replaceAll("_", " ")}</span> — {text}
+              <li key={type} className="flex items-start gap-2 text-[11px] leading-relaxed text-ink/80">
+                <span
+                  className="mt-1 size-2.5 shrink-0 rounded-full border border-ink/20"
+                  style={{ backgroundColor: edgePalette[type] }}
+                  aria-hidden="true"
+                />
+                <span>
+                  <span className="font-mono font-bold text-ink">{type.replaceAll("_", " ")}</span> — {text}
+                </span>
               </li>
             ))}
           </ul>
@@ -66,15 +76,7 @@ export function GraphStage() {
       </div>
 
       <div className="min-w-0 space-y-2.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="chip">{project.nodes.length} nodes</span>
-          <span className="chip">{project.edges.length} relations</span>
-          <span className="chip">{project.nodes.filter((node) => node.origin === "client").length} with client wording</span>
-          <span className="chip">
-            {project.nodes.filter((node) => node.status === "deferred").length} deferred
-          </span>
-          {project.sampleKey && <span className="chip border-unclear/25 text-unclear">Sample request</span>}
-        </div>
+        <CountChips project={project} />
 
         <div className="panel space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -124,8 +126,8 @@ export function GraphStage() {
           </div>
           {evidenceMode && (
             <p className="rounded-lg border border-confirmed/25 bg-confirmed/5 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-confirmed">
-              Evidence mode shows only nodes with a verified quote. Unquoted template items and unverified quotes are
-              hidden from the canvas and list.
+              Evidence mode shows only nodes with a quote found in a stored message. Unquoted assumptions and
+              unverified quotes are hidden from the canvas and list.
             </p>
           )}
           <div className="max-h-40 overflow-auto rounded-lg border border-ink/10 bg-fog">
@@ -137,7 +139,7 @@ export function GraphStage() {
                     onClick={() => setSelectedId(node.id)}
                     className="min-w-0 flex-1 truncate text-left text-[11px] font-semibold hover:text-cobalt"
                   >
-                    <span className="mr-1.5 font-mono text-[10px] uppercase text-ink/50">{node.type}</span>
+                    <span className="mr-1.5 font-mono text-[10px] uppercase text-ink/70">{node.type}</span>
                     {node.title}
                   </button>
                   <button
@@ -161,7 +163,8 @@ export function GraphStage() {
           </div>
           <p className="flex items-center gap-1.5 text-[11px] leading-relaxed text-ink/70">
             <List className="size-3.5 text-cobalt" aria-hidden="true" />
-            Click a node to inspect it, or Focus to centre the canvas on it. Use the canvas controls to fit or zoom.
+            Click a node to inspect it, or Focus to centre the canvas on it. The layout is layered by type and
+            dependency, and refits when the filter changes.
           </p>
         </div>
 
@@ -173,8 +176,8 @@ export function GraphStage() {
           onSelect={setSelectedId}
         />
         <p className="text-[11px] leading-relaxed text-ink/70">
-          Template items are generated from the BriefReady decision library. They are not client wording. Only an
-          approved item with verified evidence counts as agreed scope.
+          Template suggestions stay outside this graph. Only client-backed items with a found quote, or items you
+          explicitly confirm, count as agreed scope.
         </p>
       </div>
 

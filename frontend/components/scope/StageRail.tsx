@@ -26,8 +26,8 @@ export function StageRail() {
                   active
                     ? "border-ink bg-ink text-white"
                     : readiness.ok
-                      ? "border-ink/15 bg-white text-ink/75 hover:border-ink/35 hover:text-ink"
-                      : "border-ink/10 bg-white/50 text-ink/70"
+                      ? "border-ink/15 bg-white text-ink hover:border-ink/35"
+                      : "border-ink/10 bg-white/60 text-ink/75"
                 }`}
               >
                 <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em]">

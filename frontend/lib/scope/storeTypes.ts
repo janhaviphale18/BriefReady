@@ -16,6 +16,7 @@ export interface ScopeStore {
   project: Project | null;
   draftRequest: string;
   draftReply: string;
+  draftChange: string;
   displayName: string;
   dismissedSuggestions: string[];
   analysing: boolean;
@@ -31,12 +32,14 @@ export interface ScopeStore {
   setStage: (stage: Stage) => void;
   setDraftRequest: (value: string) => void;
   setDraftReply: (value: string) => void;
+  setDraftChange: (value: string) => void;
   setDisplayName: (value: string) => void;
   dismissSuggestion: (id: string) => void;
   analyse: () => Promise<void>;
   readClientReply: () => Promise<void>;
+  readClientChange: () => Promise<void>;
   simulate: (decisionId: string) => Promise<void>;
-  decideProposal: (id: string, decision: ProposalDecision, patch?: { after?: string }) => void;
+  decideProposal: (id: string, decision: ProposalDecision, patch?: { after?: string; reapprove?: boolean }) => void;
   choosePlan: (decisionId: string, tag: "a" | "b") => void;
   freeze: (note: string) => void;
   openProject: (id: string) => Promise<void>;
@@ -60,6 +63,7 @@ export const initialState = {
   project: null as Project | null,
   draftRequest: "",
   draftReply: "",
+  draftChange: "",
   displayName: "This browser",
   dismissedSuggestions: [] as string[],
   analysing: false,

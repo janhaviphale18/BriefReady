@@ -8,6 +8,7 @@ import {
   BackgroundVariant,
   Controls,
   Handle,
+  MarkerType,
   MiniMap,
   Position,
   ReactFlow,
@@ -18,42 +19,54 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import { typeLabels } from "@/components/scope/ScopeBadges";
-import type { Project, ScopeNode } from "@/lib/scope/model";
+import { edgePalette, nodePalette } from "@/lib/scope/graphTheme";
+import type { NodeType, Project, ScopeNode } from "@/lib/scope/model";
 
 type ScopeFlowNode = Node<{ scope: ScopeNode }, "scope">;
 
-const nodeWidth = 240;
-const nodeHeight = 108;
+const nodeWidth = 248;
+const nodeHeight = 112;
 
-const tones: Record<ScopeNode["status"], string> = {
-  stated: "border-confirmed/50 bg-confirmed/5",
-  open: "border-unclear/50 bg-unclear/5",
-  proposed: "border-cobalt/40 bg-cobalt/5",
-  approved: "border-confirmed bg-white",
-  excluded: "border-ink/20 bg-ink/5 opacity-70",
-  deferred: "border-unclear/30 bg-white",
-  conflicted: "border-missing/60 bg-missing/5",
+const typeOrder: Record<NodeType, number> = {
+  statement: 0,
+  requirement: 1,
+  question: 2,
+  constraint: 3,
+  exclusion: 4,
+  decision: 5,
+  assumption: 6,
+  deliverable: 7,
+  acceptance: 8,
 };
 
 function ScopeFlowNode({ data, selected }: NodeProps<ScopeFlowNode>) {
   const node = data.scope;
+  const palette = nodePalette[node.status];
   return (
     <div
-      className={`w-[240px] rounded-xl border-2 px-3 py-2.5 text-left shadow-sm transition ${
-        tones[node.status]
-      } ${selected ? "ring-2 ring-cobalt ring-offset-1" : ""}`}
+      style={{
+        width: nodeWidth,
+        backgroundColor: palette.bg,
+        borderColor: palette.border,
+        color: palette.text,
+      }}
+      className={`rounded-xl border-2 px-3 py-2.5 text-left shadow-sm transition ${
+        selected ? "ring-2 ring-cobalt ring-offset-1" : ""
+      }`}
     >
-      <Handle type="target" position={Position.Left} className="!size-2 !border-0 !bg-ink/30" />
-      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/70">
+      <Handle type="target" position={Position.Left} className="!size-2 !border-0" style={{ backgroundColor: palette.border }} />
+      <p className="text-[10px] font-bold uppercase tracking-[0.12em]" style={{ color: palette.text }}>
         {typeLabels[node.type]}
         {node.origin === "template" ? " · template" : node.origin === "inferred" ? " · inferred" : ""}
       </p>
-      <p className="mt-0.5 line-clamp-2 text-[14px] font-bold leading-tight">{node.title}</p>
-      <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink/70">
-        <span className={`size-1.5 rounded-full ${node.status === "approved" ? "bg-confirmed" : node.status === "open" ? "bg-unclear" : "bg-ink/30"}`} />
-        {node.status}
+      <p className="mt-0.5 line-clamp-2 text-[14px] font-bold leading-tight" style={{ color: palette.text }}>
+        {node.title}
       </p>
-      <Handle type="source" position={Position.Right} className="!size-2 !border-0 !bg-ink/30" />
+      <p className="mt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide" style={{ color: palette.text }}>
+        <span className="size-2 rounded-full" style={{ backgroundColor: palette.border }} />
+        {node.status === "approved" ? "Confirmed by you" : node.status}
+      </p>
+      <Handle type="source" position={Position.Right} className="!size-2 !border-0" style={{ backgroundColor: palette.border }} />
     </div>
   );
 }
@@ -77,16 +90,30 @@ function Canvas({
   const lastFocus = useRef<string | null>(null);
 
   const { nodes, edges } = useMemo(() => {
-    const visible = project.nodes.filter((node) => !visibleIds || visibleIds.has(node.id));
+    const visible = project.nodes
+      .filter((node) => !visibleIds || visibleIds.has(node.id))
+      .slice()
+      .sort((left, right) => typeOrder[left.type] - typeOrder[right.type] || left.title.localeCompare(right.title));
     const visibleSet = new Set(visible.map((node) => node.id));
     const graph = new dagre.graphlib.Graph();
-    graph.setGraph({ rankdir: "LR", nodesep: 30, ranksep: 96 });
+    graph.setGraph({
+      rankdir: "LR",
+      nodesep: 28,
+      ranksep: 110,
+      edgesep: 24,
+      marginx: 16,
+      marginy: 16,
+      ranker: "network-simplex",
+      align: "UL",
+    });
     graph.setDefaultEdgeLabel(() => ({}));
     for (const node of visible) {
       graph.setNode(node.id, { width: nodeWidth, height: nodeHeight });
     }
     for (const edge of project.edges) {
-      if (visibleSet.has(edge.from) && visibleSet.has(edge.to)) graph.setEdge(edge.from, edge.to);
+      if (visibleSet.has(edge.from) && visibleSet.has(edge.to)) {
+        graph.setEdge(edge.from, edge.to, { weight: edge.type === "depends_on" ? 3 : 1 });
+      }
     }
     dagre.layout(graph);
 
@@ -103,26 +130,33 @@ function Canvas({
 
     const flowEdges: Edge[] = project.edges
       .filter((edge) => visibleSet.has(edge.from) && visibleSet.has(edge.to))
-      .map((edge) => ({
-        id: edge.id,
-        source: edge.from,
-        target: edge.to,
-        label: edge.type.replaceAll("_", " "),
-        animated: edge.type === "blocks",
-        style: {
-          stroke: edge.type === "depends_on" ? "#8a5200" : edge.type === "produces" ? "#2b45d4" : "#94a0b8",
-          strokeWidth: edge.type === "depends_on" ? 2 : 1.4,
-          strokeDasharray: edge.type === "requires_test" ? "5 4" : undefined,
-        },
-        labelStyle: { fontSize: 11, fill: "#44506a", fontWeight: 600 },
-      }));
+      .map((edge) => {
+        const color = edgePalette[edge.type] ?? "#44506a";
+        return {
+          id: edge.id,
+          source: edge.from,
+          target: edge.to,
+          label: edge.type.replaceAll("_", " "),
+          animated: edge.type === "blocks",
+          markerEnd: { type: MarkerType.ArrowClosed, color },
+          style: {
+            stroke: color,
+            strokeWidth: edge.type === "depends_on" ? 2.2 : 1.6,
+            strokeDasharray: edge.type === "requires_test" ? "5 4" : undefined,
+          },
+          labelStyle: { fontSize: 11, fill: "#14213d", fontWeight: 700 },
+          labelBgStyle: { fill: "#ffffff", fillOpacity: 1 },
+          labelBgPadding: [4, 2],
+          labelBgBorderRadius: 4,
+        };
+      });
 
     return { nodes: flowNodes, edges: flowEdges };
   }, [project, selectedId, visibleIds]);
 
   useEffect(() => {
     void fitView({ padding: 0.16, duration: 250 });
-  }, [fitView, visibleIds]);
+  }, [fitView, visibleIds, project.id]);
 
   useEffect(() => {
     if (!focusId || lastFocus.current === focusId) return;
@@ -144,21 +178,25 @@ function Canvas({
         nodesDraggable={false}
         nodesConnectable={false}
         proOptions={{ hideAttribution: true }}
+        forceColorMode="light"
+        style={{ backgroundColor: "#ffffff", color: "#14213d" }}
+        className="scope-flow"
         aria-label="Scope DNA graph"
       >
-        <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="#d8deec" />
-        <Controls showInteractive={false} />
+        <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="#c8d0e0" bgColor="#ffffff" />
+        <Controls showInteractive={false} className="scope-controls" />
         <MiniMap
           pannable
           zoomable
+          bgColor="#f5f7fc"
+          maskColor="rgba(233,237,247,0.72)"
+          nodeStrokeColor="#14213d"
+          nodeStrokeWidth={2}
           nodeColor={(node) => {
             const scope = (node.data as { scope?: ScopeNode }).scope;
-            if (scope?.status === "approved") return "#116b49";
-            if (scope?.status === "open") return "#8a5200";
-            if (scope?.origin === "template") return "#c7cfdf";
-            return "#2b45d4";
+            return scope ? nodePalette[scope.status].border : "#44506a";
           }}
-          maskColor="rgba(233,237,247,0.7)"
+          className="scope-minimap"
         />
       </ReactFlow>
     </div>

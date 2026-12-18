@@ -1,3 +1,4 @@
+import { canApproveNode } from "./evidence";
 import { edgeId } from "./ids";
 import type { EdgeType, NodeHistory, NodeStatus, ScopeEdge, ScopeGraph, ScopeNode } from "./model";
 
@@ -57,30 +58,44 @@ export function removeNode(graph: ScopeGraph, id: string): ScopeGraph {
 export function updateNode(
   graph: ScopeGraph,
   id: string,
-  patch: Partial<Pick<ScopeNode, "title" | "detail" | "status" | "origin" | "decisionKey" | "scenarioTag">>,
+  patch: Partial<Pick<ScopeNode, "title" | "detail" | "origin">>,
   at: string,
   note: string,
-): ScopeGraph {
+): MutationResult {
+  const node = graph.nodes.find((candidate) => candidate.id === id);
+  if (!node) return { graph, error: "That node no longer exists." };
+  if (node.status === "approved") {
+    return {
+      graph,
+      error: `${node.title} is confirmed by you. Propose a client change and use Accept and re-approve to alter it.`,
+    };
+  }
+  const title = patch.title?.trim() || node.title;
+  const detail = patch.detail ?? node.detail;
+  const origin = patch.origin ?? node.origin;
+  const changed = title !== node.title || detail !== node.detail || origin !== node.origin;
+  if (!changed) return { graph, error: "Nothing changed yet." };
+  const entry: NodeHistory = {
+    at,
+    action: "edited",
+    note,
+    fromStatus: null,
+    toStatus: null,
+  };
+  const updated: ScopeNode = {
+    ...node,
+    title: title.slice(0, 160),
+    detail: detail.slice(0, 800),
+    origin,
+    support: "unchecked",
+    supportSource: "none",
+    supportReason: undefined,
+    supportUncovered: undefined,
+    history: [...node.history, entry].slice(-60),
+  };
   return {
-    ...graph,
-    nodes: graph.nodes.map((node) => {
-      if (node.id !== id) return node;
-      const statusChanged = patch.status !== undefined && patch.status !== node.status;
-      const action: NodeHistory["action"] = statusChanged ? "status_changed" : "edited";
-      const toStatus: NodeStatus | null = statusChanged ? (patch.status ?? null) : null;
-      const entry: NodeHistory = {
-        at,
-        action,
-        note,
-        fromStatus: statusChanged ? node.status : null,
-        toStatus,
-      };
-      return {
-        ...node,
-        ...patch,
-        history: [...node.history, entry].slice(-60),
-      };
-    }),
+    graph: { ...graph, nodes: graph.nodes.map((candidate) => (candidate.id === id ? updated : candidate)) },
+    error: null,
   };
 }
 
@@ -93,15 +108,9 @@ export function approveNode(
 ): MutationResult {
   const node = graph.nodes.find((candidate) => candidate.id === id);
   if (!node) return { graph, error: "That node no longer exists." };
-  if (node.status === "approved") return { graph, error: "That node is already approved." };
-  const answered = node.history.some((entry) => entry.action === "edited");
-  if (
-    node.type === "decision" &&
-    (node.detail.trim() === "" || node.detail.trim() === "Not decided" || (node.status === "open" && !answered))
-  ) {
-    return { graph, error: "Record the agreed answer before approving this decision." };
-  }
-  const origin = node.origin === "inferred" ? "freelancer" : node.origin;
+  const check = canApproveNode(node);
+  if (!check.ok) return { graph, error: check.reason };
+  const origin = node.origin === "inferred" || node.origin === "template" ? "freelancer" : node.origin;
   const next = {
     ...graph,
     nodes: graph.nodes.map((candidate) =>
@@ -115,7 +124,7 @@ export function approveNode(
               {
                 at,
                 action: "approved" as const,
-                note: note || `Approved by ${actor}.`,
+                note: note || `Confirmed by ${actor}.`,
                 fromStatus: candidate.status,
                 toStatus: "approved" as const,
               },
@@ -136,7 +145,14 @@ export function setNodeStatus(
 ): MutationResult {
   const node = graph.nodes.find((candidate) => candidate.id === id);
   if (!node) return { graph, error: "That node no longer exists." };
-  if (status === "approved") return { graph, error: "Use approveNode so the approval is recorded." };
+  if (status === "approved") return { graph, error: "Use approve so the approval is recorded with your name." };
+  if (node.status === "approved") {
+    return {
+      graph,
+      error: `${node.title} is confirmed by you. Accepted client changes can be re-approved from their proposal card.`,
+    };
+  }
+  if (node.status === status) return { graph, error: `That item is already ${status}.` };
   const action: NodeHistory["action"] =
     status === "excluded" ? "excluded" : status === "deferred" ? "deferred" : "status_changed";
   const next = {

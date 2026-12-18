@@ -1,0 +1,49 @@
+.scope-flow.react-flow {
+  background-color: #ffffff;
+  color: #14213d;
+}
+
+.scope-flow .react-flow__controls {
+  border: 1px solid #c8d0e0;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(20, 33, 61, 0.12);
+}
+
+.scope-flow .react-flow__controls-button {
+  background-color: #ffffff;
+  border-bottom: 1px solid #d8deec;
+  color: #14213d;
+  fill: #14213d;
+}
+
+.scope-flow .react-flow__controls-button:hover {
+  background-color: #eef1ff;
+}
+
+.scope-flow .react-flow__controls-button svg {
+  fill: #14213d;
+}
+
+.scope-flow .react-flow__minimap {
+  background-color: #f5f7fc;
+  border: 1px solid #c8d0e0;
+  border-radius: 10px;
+}
+
+.scope-flow .react-flow__edge-text {
+  fill: #14213d;
+  font-weight: 700;
+}
+
+.scope-flow .react-flow__edge-textbg {
+  fill: #ffffff;
+}
+
+.scope-flow .react-flow__handle {
+  border: 1px solid #ffffff;
+}
+
+.scope-flow .react-flow__node {
+  color: #14213d;
+}

@@ -1,31 +1,38 @@
 import { describe, expect, it, vi } from "vitest";
-import { receiptMarkdown } from "@/lib/scope/baseline";
+import { approveNode } from "@/lib/scope/graphMutations";
 import { nodeId } from "@/lib/scope/ids";
-import { setNodeStatus } from "@/lib/scope/graphMutations";
+import { scopeCounts } from "@/lib/scope/counts";
+import { receiptMarkdown } from "@/lib/scope/receipt";
 import { useScopeStore } from "@/lib/scope/store";
-import { at, factProject } from "./factFixtures";
+import { scopeAt } from "./fixtures";
+import { makeProject } from "./scopeFixtures";
 
 describe("receipt separates agreed scope from other states", () => {
-  it("lists only approved decisions as agreed and labels stated ones separately", () => {
-    const project = factProject();
-    const approved = {
-      ...project,
-      nodes: project.nodes.map((node) =>
-        node.id === nodeId("decision", "contact") ? { ...node, status: "approved" as const } : node,
-      ),
-    };
-    const receipt = receiptMarkdown(approved, null);
-    expect(receipt).toContain("## Agreed scope");
-    expect(receipt).toContain("**Contact route**");
-    expect(receipt).toContain("## Stated by the client, not approved");
-    expect(receipt).toContain("## Template suggestions, not client requests");
+  it("lists only approved decisions as agreed and labels every other section separately", () => {
+    const base = makeProject();
+    const graph = approveNode(base, nodeId("decision", "content"), "Asha", scopeAt, "").graph;
+    const project = { ...base, ...graph };
+    const receipt = receiptMarkdown(project, null);
+    expect(receipt).toContain("## Agreed scope (confirmed by you)");
+    expect(receipt).toContain("**Content supplied by client**");
+    expect(receipt).toContain("## Stated by the client, not approved yet");
     expect(receipt).toContain("## Excluded");
+    expect(receipt).toContain("## Open decisions");
+    expect(receipt).toContain("Confirmed by you");
+    expect(receipt).toContain("Quote found");
+  });
+
+  it("never lists template suggestions as scope nodes or counts", () => {
+    const project = makeProject();
+    const receipt = receiptMarkdown(project, null);
+    expect(receipt).toContain(` ${scopeCounts(project).suggestions} template suggestions kept outside the graph, counts and receipt scope.`);
   });
 });
 
 describe("suggestion dismissal", () => {
-  it("remembers dismissed template suggestions in the store", () => {
+  it("remembers dismissed template suggestions in the store once", () => {
     const id = "suggestion-1";
+    useScopeStore.setState({ dismissedSuggestions: [] });
     useScopeStore.getState().dismissSuggestion(id);
     expect(useScopeStore.getState().dismissedSuggestions).toContain(id);
     useScopeStore.getState().dismissSuggestion(id);
@@ -34,7 +41,7 @@ describe("suggestion dismissal", () => {
 });
 
 describe("reply context", () => {
-  it("sends the full scope context with a reply", async () => {
+  it("sends graph nodes with their ids and categories and keeps exclusions out of simulate", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(
         JSON.stringify({
@@ -42,48 +49,28 @@ describe("reply context", () => {
           provider: "rules",
           attempts: 0,
           saved: false,
-          proposals: [],
-          facts: [],
-          scopeChanges: [],
-          openItems: [],
+          patches: [],
           notice: "",
-          readAt: at,
+          readAt: scopeAt,
         }),
         { status: 200, headers: { "content-type": "application/json" } },
       ),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const base = factProject();
-    const withManual = {
-      ...base,
-      ...setNodeStatus(base, nodeId("decision", "pages"), "excluded", at, "Marked excluded by Asha.").graph,
-    };
-    const { readReplyIntoProject } = await import("@/lib/scope/flows");
-    await readReplyIntoProject(withManual, "We need a gallery page.", "Asha");
-    const body = JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1].body));
-    const excludedKeys = body.context.exclusions.map((item: { key: string }) => item.key);
-    expect(excludedKeys).toContain("pages");
-    expect(excludedKeys).not.toContain("onlinePayment");
-    expect(body.context.facts.length).toBeGreaterThan(0);
-    expect(body.context.messages[0].role).toBe("request");
-    expect(body.requirements.length).toBeLessThanOrEqual(13);
-    for (const requirement of body.requirements) {
-      expect([
-        "booking",
-        "ordering",
-        "payment",
-        "pages",
-        "launch",
-        "finishLine",
-        "content",
-        "accounts",
-        "notifications",
-        "cancellation",
-        "style",
-        "hosting",
-        "updates",
-      ]).toContain(requirement.decisionKey);
+    try {
+      const project = makeProject();
+      const { readReplyIntoProject } = await import("@/lib/scope/flows");
+      await readReplyIntoProject(project, "Customers must choose a time slot.", "Asha");
+      const call = fetchMock.mock.calls[0] as unknown as [string, { body: string }];
+      const body = JSON.parse(call[1].body);
+      expect(call[0]).toBe("/api/reply");
+      expect(body.nodes.length).toBe(project.nodes.length);
+      expect(body.nodes[0]).toHaveProperty("id");
+      expect(body.nodes.some((node: { category: string | null }) => node.category === "payment")).toBe(true);
+      expect(body.messages.some((message: { role: string }) => message.role === "request")).toBe(true);
+      expect(body.reply).toBe("Customers must choose a time slot.");
+    } finally {
+      vi.unstubAllGlobals();
     }
-    vi.unstubAllGlobals();
   });
 });

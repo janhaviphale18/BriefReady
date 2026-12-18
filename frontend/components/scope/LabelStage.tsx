@@ -2,20 +2,28 @@
 
 import { ArrowRight, Check, CircleSlash, Clock, PencilLine, Sparkles, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { CountChips } from "@/components/scope/CountChips";
 import { EvidenceBadge, OriginBadge, ScopeStatusBadge, SupportBadge } from "@/components/scope/ScopeBadges";
+import { canApproveNode } from "@/lib/scope/evidence";
 import { isManualExclusion } from "@/lib/scope/exclusions";
 import type { ScopeNode } from "@/lib/scope/model";
 import { templateSuggestions } from "@/lib/scope/suggestions";
-import { decisionTemplates } from "@/lib/scope/templates";
 import { useScopeStore } from "@/lib/scope/store";
 
-const priority = new Map<string, number>(
-  decisionTemplates.map((template, index) => [template.key, index]),
-);
+const labelKeys = [
+  "decisions",
+  "clientBacked",
+  "approved",
+  "stated",
+  "openDecisions",
+  "deferrals",
+  "exclusions",
+  "suggestions",
+] as const;
 
-function decisionRank(node: ScopeNode): number {
-  if (!node.decisionKey) return 999;
-  return priority.get(node.decisionKey) ?? 500;
+function categoryLabel(node: ScopeNode): string {
+  if (!node.decisionKey) return "Other";
+  return node.decisionKey.replace(/[-_]+/g, " ").replace(/^./, (letter) => letter.toUpperCase());
 }
 
 export function LabelStage() {
@@ -27,40 +35,31 @@ export function LabelStage() {
   const dismissSuggestion = useScopeStore((state) => state.dismissSuggestion);
 
   if (!project) return null;
-  const decisions = project.nodes
-    .filter((node) => node.type === "decision")
-    .sort((a, b) => decisionRank(a) - decisionRank(b));
-  const approved = decisions.filter((node) => node.status === "approved").length;
-  const open = decisions.filter(
-    (node) => node.status === "open" || node.status === "proposed" || node.status === "conflicted",
-  ).length;
-  const excluded = decisions.filter((node) => node.status === "excluded").length;
-  const deferred = decisions.filter((node) => node.status === "deferred").length;
-  const stated = decisions.filter((node) => node.status === "stated").length;
+  const decisions = project.nodes.filter((node) => node.type === "decision");
   const suggestions = templateSuggestions(project).filter((item) => !dismissed.includes(item.id));
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
-          <span className="chip">{decisions.length} decisions</span>
-          <span className="chip border-confirmed/25 text-confirmed">{approved} approved</span>
-          <span className="chip">{stated} stated</span>
-          <span className="chip">{open} open</span>
-          <span className="chip">{deferred} deferred</span>
-          <span className="chip">{excluded} excluded</span>
-          <span className="chip">{suggestions.length} suggestions</span>
-        </div>
+        <CountChips project={project} keys={[...labelKeys]} />
         <Button variant="secondary" onClick={() => setStage("graph")}>
           Open the graph
           <ArrowRight className="size-4" aria-hidden="true" />
         </Button>
       </div>
 
+      <p className="rounded-xl border border-ink/10 bg-white px-3.5 py-2.5 text-xs leading-relaxed text-ink/70">
+        Three separate levels: <strong className="text-ink">Quote found</strong> means the exact words exist in the
+        client message; <strong className="text-ink">Supports the claim (AI-checked)</strong> is one batched check of
+        the claim against that quote; <strong className="text-ink">Confirmed by you</strong> is your explicit approval.
+        They are never the same thing.
+      </p>
+
       <ul className="space-y-2.5">
         {decisions.map((node) => {
           const evidence = node.evidence?.status ?? "none";
-          const canApprove = node.status !== "approved" && node.status !== "excluded" && node.status !== "deferred";
+          const check = canApproveNode(node);
+          const showApprove = node.status !== "approved" && node.status !== "excluded" && node.status !== "deferred";
           return (
             <li key={node.id} className="panel">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -71,8 +70,9 @@ export function LabelStage() {
                     <OriginBadge origin={node.origin} />
                     <EvidenceBadge status={evidence} />
                     {node.support && <SupportBadge level={node.support} source={node.supportSource} />}
+                    <span className="chip">{categoryLabel(node)}</span>
                     {node.refinement && <span className="chip border-cobalt/25 text-cobalt">Refines stated wording</span>}
-                    {node.normalised && <span className="chip">Date: {node.normalised}</span>}
+                    {node.normalised && <span className="chip">Normalised: {node.normalised}</span>}
                     {isManualExclusion(node) && (
                       <span className="chip border-missing/25 text-missing">Excluded by you</span>
                     )}
@@ -84,18 +84,29 @@ export function LabelStage() {
                     </blockquote>
                   ) : (
                     <p className="mt-2 text-xs font-semibold text-ink/70">
-                      No quote. This is an assumption or template item until you confirm it.
+                      No quote. This is an assumption until you confirm it explicitly.
+                    </p>
+                  )}
+                  {node.supportReason && (
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-ink/70">
+                      Check reason: {node.supportReason}
+                      {node.supportUncovered ? ` Uncovered: ${node.supportUncovered}` : ""}
                     </p>
                   )}
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-1.5">
-                  {canApprove && (
-                    <Button onClick={() => approve(node.id)} className="px-3 py-1.5 text-xs">
+                  {showApprove && (
+                    <Button
+                      onClick={() => approve(node.id)}
+                      disabled={!check.ok}
+                      title={check.ok ? "Confirm this item as agreed scope." : check.reason}
+                      className="px-3 py-1.5 text-xs"
+                    >
                       <Check className="size-3.5" aria-hidden="true" />
-                      Approve
+                      Confirm
                     </Button>
                   )}
-                  {node.status !== "excluded" && (
+                  {node.status !== "excluded" && node.status !== "approved" && (
                     <Button variant="ghost" onClick={() => setStatus(node.id, "excluded")} className="text-xs">
                       <CircleSlash className="size-3.5" aria-hidden="true" />
                       Exclude
@@ -115,31 +126,37 @@ export function LabelStage() {
                   )}
                   <Button variant="ghost" onClick={() => setStage("graph")} className="text-xs">
                     <PencilLine className="size-3.5" aria-hidden="true" />
-                    Edit in graph
+                    Inspect in graph
                   </Button>
                 </div>
               </div>
+              {showApprove && !check.ok && (
+                <p className="mt-2 rounded-lg border border-unclear/25 bg-unclear/5 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-unclear">
+                  Cannot confirm yet: {check.reason}
+                </p>
+              )}
             </li>
           );
         })}
+        {decisions.length === 0 && (
+          <li className="panel text-sm text-ink/70">No claims were extracted. Edit the request or add wording manually.</li>
+        )}
       </ul>
 
-      <section className="panel" aria-label="Suggested questions">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <h3 className="flex items-center gap-1.5 text-sm font-bold">
-              <Sparkles className="size-4 text-cobalt" aria-hidden="true" />
-              Suggested questions — not yet requested by client
-            </h3>
-            <p className="mt-1 text-xs leading-relaxed text-ink/70">
-              These questions come from the decision library, not from the client&apos;s words. They are not scope
-              until you ask the client and record an answer.
-            </p>
-          </div>
-          <span className="chip">{suggestions.length} left</span>
-        </div>
+      <details className="panel" aria-label="Template suggestions">
+        <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm font-bold">
+          <span className="flex items-center gap-1.5">
+            <Sparkles className="size-4 text-cobalt" aria-hidden="true" />
+            Template suggestions ({suggestions.length}) — separate from scope
+          </span>
+          <span className="text-[11px] font-semibold text-ink/70">Collapsed · never nodes, counts or receipt lines</span>
+        </summary>
+        <p className="mt-2 text-xs leading-relaxed text-ink/70">
+          These questions come from the decision library, not from the client&apos;s words. Dismissing one only hides
+          the suggestion. Suggestions never create nodes, never affect counts and never appear in the receipt.
+        </p>
         {suggestions.length === 0 ? (
-          <p className="mt-3 text-xs text-ink/70">No template suggestions remain. You dismissed them all.</p>
+          <p className="mt-3 text-xs text-ink/70">No template suggestions remain. They were dismissed or already covered by a client claim.</p>
         ) : (
           <ul className="mt-3 grid gap-2 sm:grid-cols-2">
             {suggestions.map((item) => (
@@ -149,7 +166,7 @@ export function LabelStage() {
                 <button
                   type="button"
                   onClick={() => dismissSuggestion(item.id)}
-                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-ink/60 hover:text-ink"
+                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-ink/70 hover:text-ink"
                   aria-label={`Dismiss suggestion: ${item.title}`}
                 >
                   <X className="size-3" aria-hidden="true" />
@@ -159,12 +176,12 @@ export function LabelStage() {
             ))}
           </ul>
         )}
-      </section>
+      </details>
 
       <p className="text-xs leading-relaxed text-ink/70">
-        Approving promotes the item to agreed scope and writes your name and the time into its history. An inferred item
-        is never counted as agreed scope, even if the wording sounds definite. Deferring keeps an item out of the way
-        without approving or excluding it. A manual exclusion is kept when a later client reply mentions the same topic.
+        Confirming writes your name and the local time into the item&apos;s history. An inferred item needs an explicit
+        edit before confirmation. Excluding or deferring affects only that one item, never its category. A manual
+        exclusion stays in place when a later client reply mentions the same topic.
       </p>
     </div>
   );

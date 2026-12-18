@@ -62,20 +62,32 @@ describe("graph mutations", () => {
     expect(addEdge(withNode.graph, "depends_on", "a", "a", at).error).not.toBeNull();
   });
 
-  it("records an approval with an actor and clears inferred origin", () => {
+  it("refuses to approve an inferred node until it is explicitly edited, then clears inferred origin", () => {
     const graph: ScopeGraph = {
       messages: [],
       nodes: [node({ id: "a", type: "assumption", title: "Inferred", origin: "inferred" })],
       edges: [],
     };
-    const approved = approveNode(graph, "a", "Asha", at, "");
+    const blocked = approveNode(graph, "a", "Asha", at, "");
+    expect(blocked.error).toContain("inferred");
+    expect(blocked.graph.nodes[0]?.status).not.toBe("approved");
+    const editedGraph: ScopeGraph = {
+      ...graph,
+      nodes: [
+        {
+          ...graph.nodes[0]!,
+          history: [{ at, action: "edited" as const, note: "Confirmed with client", fromStatus: null, toStatus: null }],
+        },
+      ],
+    };
+    const approved = approveNode(editedGraph, "a", "Asha", at, "");
     expect(approved.error).toBeNull();
     const target = approved.graph.nodes[0];
     expect(target?.status).toBe("approved");
     expect(target?.origin).toBe("freelancer");
     expect(target?.history.at(-1)?.action).toBe("approved");
     expect(target?.history.at(-1)?.note).toContain("Asha");
-    expect(approveNode(approved.graph, "a", "Asha", at, "").error).toBe("That node is already approved.");
+    expect(approveNode(approved.graph, "a", "Asha", at, "").error).toContain("already confirmed by you");
   });
 
   it("refuses to approve a decision that has no agreed answer yet", () => {
@@ -120,16 +132,34 @@ describe("graph mutations", () => {
     expect(approveNode(answered, "a", "Asha", at, "").error).toBeNull();
   });
 
-  it("refuses to approve through the plain status setter", () => {
+  it("refuses the approved status through the plain status setter", () => {
     const graph: ScopeGraph = {
       messages: [],
       nodes: [node({ id: "a", type: "requirement", title: "A" })],
       edges: [],
     };
-    expect(setNodeStatus(graph, "a", "approved", at, "").error).toBe(
-      "Use approveNode so the approval is recorded.",
-    );
+    expect(setNodeStatus(graph, "a", "approved", at, "").error).toContain("Use approve");
     expect(setNodeStatus(graph, "a", "excluded", at, "").graph.nodes[0]?.status).toBe("excluded");
+  });
+
+  it("never downgrades an approved node through the plain status setter", () => {
+    const graph: ScopeGraph = {
+      messages: [],
+      nodes: [
+        node({
+          id: "a",
+          type: "requirement",
+          title: "A",
+          status: "approved",
+          origin: "client",
+          evidence: { messageId: "m1", quote: "A", start: 0, end: 1, status: "verified" },
+        }),
+      ],
+      edges: [],
+    };
+    const blocked = setNodeStatus(graph, "a", "excluded", at, "");
+    expect(blocked.error).toContain("confirmed by you");
+    expect(blocked.graph.nodes[0]?.status).toBe("approved");
   });
 
   it("removes a node together with every relation that touches it", () => {

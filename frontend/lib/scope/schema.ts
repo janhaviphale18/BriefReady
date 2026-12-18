@@ -31,6 +31,7 @@ export const nodeHistorySchema = z.object({
     "status_changed",
     "evidence_added",
     "approved",
+    "reapproved",
     "excluded",
     "deferred",
     "merged",
@@ -55,6 +56,8 @@ export const nodeSchema = z.object({
   normalised: z.string().max(80).optional(),
   support: z.enum(supportLevels).optional(),
   supportSource: z.enum(supportSources).optional(),
+  supportReason: z.string().max(400).optional(),
+  supportUncovered: z.string().max(300).optional(),
   refinement: z.boolean().optional(),
 });
 
@@ -108,9 +111,12 @@ export const changeSchema = z.object({
   proposedTitle: z.string().max(160).nullable(),
   proposedStatus: z.enum(nodeStatuses).nullable(),
   proposedKey: z.string().max(60).nullable().optional(),
+  detail: z.string().max(800).optional(),
   normalised: z.string().max(80).optional(),
   support: z.enum(supportLevels).optional(),
   supportSource: z.enum(supportSources).optional(),
+  supportReason: z.string().max(400).optional(),
+  supportUncovered: z.string().max(300).optional(),
   refinement: z.boolean().optional(),
 });
 
@@ -121,20 +127,6 @@ export const impactSchema = z.object({
   acceptance: z.array(z.string()),
   questions: z.array(z.string()),
   affectedNodeIds: z.array(z.string()),
-});
-
-export const changeProposalSchema = z.object({
-  id: z.string().min(1),
-  projectId: z.string().min(1),
-  sourceMessageId: z.string().min(1),
-  summary: z.string().max(300),
-  changes: z.array(changeSchema).min(1),
-  impact: impactSchema,
-  status: z.enum(proposalStatuses),
-  createdAt: z.string().min(1),
-  decidedAt: z.string().min(1).nullable(),
-  decidedBy: z.string().max(80).nullable(),
-  decisionNote: z.string().max(300),
 });
 
 export const planSchema = z.object({
@@ -149,6 +141,24 @@ export const planSchema = z.object({
   risks: z.array(z.string().max(200)),
   constraints: z.array(z.string().max(200)),
   acceptance: z.array(z.string().max(200)),
+});
+
+export const changeProposalSchema = z.object({
+  id: z.string().min(1),
+  projectId: z.string().min(1),
+  sourceMessageId: z.string().min(1),
+  summary: z.string().max(300),
+  changes: z.array(changeSchema).min(1),
+  impact: impactSchema,
+  status: z.enum(proposalStatuses),
+  createdAt: z.string().min(1),
+  decidedAt: z.string().min(1).nullable(),
+  decidedBy: z.string().max(80).nullable(),
+  decisionNote: z.string().max(300),
+  kind: z.string().max(40).optional(),
+  planDecisionId: z.string().optional(),
+  planTag: z.enum(["a", "b"]).optional(),
+  plan: planSchema.optional(),
 });
 
 export const scenarioDiffSchema = z.object({

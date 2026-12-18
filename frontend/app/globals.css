@@ -17,6 +17,7 @@
   html {
     scroll-behavior: smooth;
     background: var(--color-mist);
+    color-scheme: light;
   }
 
   body {
@@ -94,11 +95,11 @@
   }
 
   .field {
-    @apply w-full rounded-xl border border-ink/20 bg-white px-3.5 py-2.5 text-base text-ink placeholder:text-ink/40 focus:border-cobalt focus:outline-none focus:ring-4 focus:ring-cobalt/10;
+    @apply w-full rounded-xl border border-ink/20 bg-white px-3.5 py-2.5 text-base text-ink placeholder:text-ink/70 focus:border-cobalt focus:outline-none focus:ring-4 focus:ring-cobalt/10;
   }
 
   .field-sm {
-    @apply w-full rounded-lg border border-ink/20 bg-white px-3 py-2 text-sm text-ink placeholder:text-ink/40 focus:border-cobalt focus:outline-none focus:ring-4 focus:ring-cobalt/10;
+    @apply w-full rounded-lg border border-ink/20 bg-white px-3 py-2 text-sm text-ink placeholder:text-ink/70 focus:border-cobalt focus:outline-none focus:ring-4 focus:ring-cobalt/10;
   }
 
   .eyebrow {
@@ -187,56 +188,5 @@
   .scroll-thin {
     scrollbar-width: thin;
     scrollbar-color: rgba(20, 33, 61, 0.25) transparent;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-@media print {
-  body {
-    background: white;
-  }
-
-  .print-hide {
-    display: none !important;
-  }
-
-  .print-only {
-    display: block !important;
-  }
-
-  .print-area {
-    max-width: 100% !important;
-    padding: 0 !important;
-  }
-
-  .receipt-paper {
-    box-shadow: none;
-    border: 1px solid #ddd;
-  }
-
-  .receipt-teeth {
-    mask: none;
-    -webkit-mask: none;
-  }
-
-  .print-break {
-    break-inside: avoid;
-  }
-
-  aside,
-  header,
-  nav,
-  button {
-    display: none !important;
   }
 }
