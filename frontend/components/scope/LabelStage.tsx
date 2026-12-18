@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowRight, Check, CircleSlash, PencilLine, Sparkles, X } from "lucide-react";
+import { ArrowRight, Check, CircleSlash, Clock, PencilLine, Sparkles, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { EvidenceBadge, OriginBadge, ScopeStatusBadge } from "@/components/scope/ScopeBadges";
+import { EvidenceBadge, OriginBadge, ScopeStatusBadge, SupportBadge } from "@/components/scope/ScopeBadges";
 import { isManualExclusion } from "@/lib/scope/exclusions";
 import type { ScopeNode } from "@/lib/scope/model";
 import { templateSuggestions } from "@/lib/scope/suggestions";
@@ -31,8 +31,11 @@ export function LabelStage() {
     .filter((node) => node.type === "decision")
     .sort((a, b) => decisionRank(a) - decisionRank(b));
   const approved = decisions.filter((node) => node.status === "approved").length;
-  const open = decisions.filter((node) => node.status === "open" || node.status === "conflicted").length;
+  const open = decisions.filter(
+    (node) => node.status === "open" || node.status === "proposed" || node.status === "conflicted",
+  ).length;
   const excluded = decisions.filter((node) => node.status === "excluded").length;
+  const deferred = decisions.filter((node) => node.status === "deferred").length;
   const stated = decisions.filter((node) => node.status === "stated").length;
   const suggestions = templateSuggestions(project).filter((item) => !dismissed.includes(item.id));
 
@@ -44,6 +47,7 @@ export function LabelStage() {
           <span className="chip border-confirmed/25 text-confirmed">{approved} approved</span>
           <span className="chip">{stated} stated</span>
           <span className="chip">{open} open</span>
+          <span className="chip">{deferred} deferred</span>
           <span className="chip">{excluded} excluded</span>
           <span className="chip">{suggestions.length} suggestions</span>
         </div>
@@ -56,7 +60,7 @@ export function LabelStage() {
       <ul className="space-y-2.5">
         {decisions.map((node) => {
           const evidence = node.evidence?.status ?? "none";
-          const canApprove = node.status !== "approved" && node.status !== "excluded";
+          const canApprove = node.status !== "approved" && node.status !== "excluded" && node.status !== "deferred";
           return (
             <li key={node.id} className="panel">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -66,6 +70,9 @@ export function LabelStage() {
                     <ScopeStatusBadge status={node.status} />
                     <OriginBadge origin={node.origin} />
                     <EvidenceBadge status={evidence} />
+                    {node.support && <SupportBadge level={node.support} source={node.supportSource} />}
+                    {node.refinement && <span className="chip border-cobalt/25 text-cobalt">Refines stated wording</span>}
+                    {node.normalised && <span className="chip">Date: {node.normalised}</span>}
                     {isManualExclusion(node) && (
                       <span className="chip border-missing/25 text-missing">Excluded by you</span>
                     )}
@@ -92,6 +99,18 @@ export function LabelStage() {
                     <Button variant="ghost" onClick={() => setStatus(node.id, "excluded")} className="text-xs">
                       <CircleSlash className="size-3.5" aria-hidden="true" />
                       Exclude
+                    </Button>
+                  )}
+                  {node.status !== "deferred" && node.status !== "excluded" && node.status !== "approved" && (
+                    <Button variant="ghost" onClick={() => setStatus(node.id, "deferred")} className="text-xs">
+                      <Clock className="size-3.5" aria-hidden="true" />
+                      Defer
+                    </Button>
+                  )}
+                  {(node.status === "excluded" || node.status === "deferred") && (
+                    <Button variant="ghost" onClick={() => setStatus(node.id, "open")} className="text-xs">
+                      <Undo2 className="size-3.5" aria-hidden="true" />
+                      Reopen
                     </Button>
                   )}
                   <Button variant="ghost" onClick={() => setStage("graph")} className="text-xs">
@@ -144,8 +163,8 @@ export function LabelStage() {
 
       <p className="text-xs leading-relaxed text-ink/70">
         Approving promotes the item to agreed scope and writes your name and the time into its history. An inferred item
-        is never counted as agreed scope, even if the wording sounds definite. A manual exclusion is kept when a later
-        client reply mentions the same topic.
+        is never counted as agreed scope, even if the wording sounds definite. Deferring keeps an item out of the way
+        without approving or excluding it. A manual exclusion is kept when a later client reply mentions the same topic.
       </p>
     </div>
   );

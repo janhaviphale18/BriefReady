@@ -1,83 +1,10 @@
 import { admissionId } from "./ids";
-import type { NodeHistory, NodeStatus, Project, ScopeNode } from "./model";
+import type { NodeHistory, Project, ScopeNode } from "./model";
 import { isManualExclusion } from "./exclusions";
 import { locateQuote } from "./quote";
-import { decisionTemplateByKey, type DecisionTemplate } from "./templates";
-import { chooseVariantTag } from "./build";
-import { expandDecision } from "./templateGraph";
+import { refreshDecisionChildren } from "./graphRefresh";
 
 export { impactFor, proposalFromLegacy, proposalFromScopeChange, replyMessageIdFor } from "./proposals";
-
-function tokens(value: string): string[] {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((word) => (word.length > 3 && word.endsWith("s") ? word.slice(0, -1) : word));
-}
-
-function overlap(words: string[], value: string): number {
-  const target = new Set(tokens(value));
-  return words.filter((word) => target.has(word)).length;
-}
-
-function tagForValue(template: DecisionTemplate, value: string): "a" | "b" {
-  const words = tokens(value);
-  const scoreA = overlap(words, template.variantA.value);
-  const scoreB = overlap(words, template.variantB.value);
-  if (scoreA === scoreB) return chooseVariantTag(value);
-  return scoreB > scoreA ? "b" : "a";
-}
-
-function refreshChildren(
-  project: Project,
-  decision: ScopeNode,
-  afterValue: string,
-  status: NodeStatus,
-  at: string,
-): { nodes: ScopeNode[]; edges: Project["edges"] } {
-  if (!decision.decisionKey) return { nodes: project.nodes, edges: project.edges };
-  const template = decisionTemplateByKey.get(decision.decisionKey);
-  if (!template) return { nodes: project.nodes, edges: project.edges };
-  const removableIds = new Set(
-    project.nodes
-      .filter(
-        (node) =>
-          node.decisionKey === decision.decisionKey &&
-          (node.type === "deliverable" || node.type === "acceptance") &&
-          node.origin === "template" &&
-          (node.status === "proposed" || node.status === "open"),
-      )
-      .map((node) => node.id),
-  );
-  const keptNodes = project.nodes.filter((node) => !removableIds.has(node.id));
-  const keptEdges = project.edges.filter((edge) => !removableIds.has(edge.from) && !removableIds.has(edge.to));
-  if (status === "excluded") return { nodes: keptNodes, edges: keptEdges };
-  const tag = tagForValue(template, afterValue);
-  const expanded = expandDecision(
-    {
-      key: template.key,
-      status: "proposed",
-      value: afterValue,
-      evidence: decision.evidence,
-      origin: "freelancer",
-      tag,
-    },
-    at,
-  );
-  const nodes = [...keptNodes];
-  for (const node of expanded.nodes) {
-    if (node.id === decision.id) continue;
-    if (!nodes.some((item) => item.id === node.id)) nodes.push(node);
-  }
-  const edges = [...keptEdges];
-  for (const edge of expanded.edges) {
-    if (!edges.some((item) => item.id === edge.id)) edges.push(edge);
-  }
-  return { nodes, edges };
-}
 
 export type ProposalDecision = "accepted" | "rejected" | "deferred" | "clarification_requested";
 
@@ -169,6 +96,14 @@ export function applyProposal(
         detail: afterValue.length > 0 ? afterValue.slice(0, 800) : node.detail,
         status: nextStatus,
         origin: change.proposedType ? "client" : node.origin,
+        ...(change.normalised ?? node.normalised
+          ? { normalised: change.normalised ?? node.normalised }
+          : {}),
+        ...(change.support ?? node.support ? { support: change.support ?? node.support } : {}),
+        ...(change.supportSource ?? node.supportSource
+          ? { supportSource: change.supportSource ?? node.supportSource }
+          : {}),
+        ...(change.refinement ? { refinement: true } : node.refinement ? { refinement: node.refinement } : {}),
         evidence: located
           ? {
               messageId: proposal.sourceMessageId,
@@ -182,8 +117,12 @@ export function applyProposal(
           ...node.history,
           {
             at,
-            action: (nextStatus === "excluded" ? "excluded" : "status_changed") as NodeHistory["action"],
-            note: `Client reply accepted: ${change.quote.slice(0, 200)}`,
+            action: (nextStatus === "excluded"
+              ? "excluded"
+              : nextStatus === "deferred"
+                ? "deferred"
+                : "status_changed") as NodeHistory["action"],
+            note: `${change.refinement ? "Client refinement" : "Client reply"} accepted: ${change.quote.slice(0, 200)}`,
             fromStatus: node.status,
             toStatus: nextStatus,
           },
@@ -192,7 +131,7 @@ export function applyProposal(
       const present = nodes.some((item) => item.id === targetId);
       nodes = present ? nodes.map((item) => (item.id === targetId ? updated : item)) : [...nodes, updated];
       if (nextStatus !== "deferred") {
-        const refreshed = refreshChildren({ ...project, nodes, edges }, updated, afterValue, nextStatus, at);
+        const refreshed = refreshDecisionChildren({ ...project, nodes, edges }, updated, afterValue, nextStatus, at);
         nodes = refreshed.nodes;
         edges = refreshed.edges;
       }
@@ -200,11 +139,15 @@ export function applyProposal(
   }
 
   const proposalStatus = override ? "edited" : "accepted";
+  const acceptedKeys = new Set(
+    proposal.changes.map((change) => change.proposedKey).filter((key): key is string => Boolean(key)),
+  );
   return {
     project: {
       ...project,
       nodes,
       edges,
+      openItems: project.openItems.filter((item) => !acceptedKeys.has(item.key)),
       proposals: project.proposals.map((item) =>
         item.id === proposalId ? { ...item, status: proposalStatus, decidedAt: at, decidedBy: actor } : item,
       ),

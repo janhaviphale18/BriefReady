@@ -5,7 +5,15 @@ import { ArrowRight, Check, Clock, HelpCircle, ListChecks, Pencil, Save, X } fro
 import { Button } from "@/components/ui/Button";
 import type { ChangeProposal, OpenItem, Project } from "@/lib/scope/model";
 import { useScopeStore } from "@/lib/scope/store";
-import { scopeStatusMeta } from "@/components/scope/ScopeBadges";
+import { scopeStatusMeta, SupportBadge } from "@/components/scope/ScopeBadges";
+
+const openKindLabels: Record<OpenItem["kind"], string> = {
+  open: "Open",
+  missing: "Missing",
+  deferred: "Deferred",
+  exclusion_conflict: "Exclusion conflict",
+  clarification: "Clarification needed",
+};
 
 export function ProposalCard({ proposal }: { proposal: ChangeProposal }) {
   const decideProposal = useScopeStore((state) => state.decideProposal);
@@ -27,6 +35,16 @@ export function ProposalCard({ proposal }: { proposal: ChangeProposal }) {
           {change.proposedTitle ?? "Change"} — {status.label}
         </h3>
         <p className="mt-1 text-sm leading-relaxed text-ink/70">{proposal.summary}</p>
+        {(change.refinement || change.normalised || change.support) && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            {change.refinement && <span className="chip border-cobalt/25 text-cobalt">Refines stated wording</span>}
+            {change.normalised && <span className="chip">Date: {change.normalised}</span>}
+            {change.support && <SupportBadge level={change.support} source={change.supportSource} />}
+            {change.type === "contradiction" && (
+              <span className="chip border-missing/25 text-missing">Conflicts with current scope</span>
+            )}
+          </div>
+        )}
       </div>
       <blockquote className="border-l-2 border-confirmed/40 pl-3 text-sm italic leading-relaxed text-ink/70">
         “{change.quote}”
@@ -52,13 +70,13 @@ export function ProposalCard({ proposal }: { proposal: ChangeProposal }) {
       )}
       {changesAgreed && target && (
         <p className="rounded-lg border border-missing/25 bg-missing/5 px-3 py-2 text-xs font-semibold leading-relaxed text-missing">
-          {target.title} is already agreed. Accepting this returns it to Stated, so you must approve it again.
+          {target.title} is already agreed. Accepting this moves it to {status.label}, so review it again.
         </p>
       )}
       {editing && (
         <div className="space-y-1.5 rounded-lg border border-cobalt/25 bg-cobalt/5 p-2.5">
           <label htmlFor={`edit-${proposal.id}`} className="text-[11px] font-bold text-cobalt">
-            Edit the agreed value before accepting
+            Edit the proposed value before accepting
           </label>
           <input
             id={`edit-${proposal.id}`}
@@ -82,7 +100,13 @@ export function ProposalCard({ proposal }: { proposal: ChangeProposal }) {
         ) : (
           <Button onClick={() => decideProposal(proposal.id, "accepted")} className="px-3 py-1.5 text-xs">
             <Check className="size-3.5" aria-hidden="true" />
-            {changesAgreed ? "Accept and re-approve" : "Accept change"}
+            {change.type === "deferral"
+              ? "Accept deferral"
+              : change.type === "removal"
+                ? "Accept exclusion"
+                : changesAgreed
+                  ? "Accept and re-approve"
+                  : "Accept change"}
           </Button>
         )}
         <Button variant="ghost" onClick={() => decideProposal(proposal.id, "rejected")} className="text-xs">
@@ -115,15 +139,24 @@ export function OpenItems({ project }: { project: Project }) {
   const items: OpenItem[] = project.openItems ?? [];
   if (items.length === 0) return null;
   const conflicts = items.filter((item) => item.kind === "exclusion_conflict");
+  const clarifications = items.filter((item) => item.kind === "clarification");
+  const deferred = items.filter((item) => item.kind === "deferred");
+  const reviewable = conflicts.length > 0 || clarifications.length > 0;
   return (
     <section className="panel space-y-2" aria-label="Open items">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-sm font-bold">
           <ListChecks className="size-4 text-cobalt" aria-hidden="true" />
-          Still open after this reply
+          Open items after this reply
         </h3>
         <div className="flex flex-wrap gap-1.5">
           <span className="chip">{items.length} open</span>
+          {clarifications.length > 0 && (
+            <span className="chip border-unclear/25 text-unclear">{clarifications.length} clarification</span>
+          )}
+          {deferred.length > 0 && (
+            <span className="chip">{deferred.length} deferred</span>
+          )}
           {conflicts.length > 0 && (
             <span className="chip border-missing/25 text-missing">{conflicts.length} exclusion conflict</span>
           )}
@@ -136,20 +169,22 @@ export function OpenItems({ project }: { project: Project }) {
             className={`rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed ${
               item.kind === "exclusion_conflict"
                 ? "border-missing/25 bg-missing/5 text-missing"
-                : "border-ink/10 bg-fog text-ink/70"
+                : item.kind === "clarification"
+                  ? "border-unclear/25 bg-unclear/5 text-unclear"
+                  : "border-ink/10 bg-fog text-ink/70"
             }`}
           >
             <p className="font-bold">
-              {item.title} · {item.kind.replaceAll("_", " ")}
+              {item.title} · {openKindLabels[item.kind]}
             </p>
             <p>{item.reason}</p>
             {item.quote && <p className="mt-0.5 italic">“{item.quote}”</p>}
           </li>
         ))}
       </ul>
-      {conflicts.length > 0 && (
+      {reviewable && (
         <Button variant="secondary" onClick={() => setStage("graph")} className="text-xs">
-          Review exclusions in the graph
+          {conflicts.length > 0 ? "Review exclusions in the graph" : "Review open decisions in the graph"}
           <ArrowRight className="size-3.5" aria-hidden="true" />
         </Button>
       )}

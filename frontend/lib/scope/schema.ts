@@ -11,6 +11,8 @@ import {
   proposalStatuses,
   scenarioStatuses,
   scenarioTags,
+  supportLevels,
+  supportSources,
 } from "./constants";
 
 export const evidenceSchema = z.object({
@@ -47,9 +49,13 @@ export const nodeSchema = z.object({
   origin: z.enum(nodeOrigins),
   evidence: evidenceSchema.nullable(),
   scenarioTag: z.enum(scenarioTags).nullable(),
-  decisionKey: z.string().min(1).max(40).nullable(),
+  decisionKey: z.string().min(1).max(60).nullable(),
   createdAt: z.string().min(1),
   history: z.array(nodeHistorySchema).max(60),
+  normalised: z.string().max(80).optional(),
+  support: z.enum(supportLevels).optional(),
+  supportSource: z.enum(supportSources).optional(),
+  refinement: z.boolean().optional(),
 });
 
 export const edgeSchema = z.object({
@@ -64,7 +70,7 @@ export const edgeSchema = z.object({
 export const messageSchema = z.object({
   id: z.string().min(1),
   kind: z.enum(messageKinds),
-  text: z.string().min(1).max(8000),
+  text: z.string().min(1).max(20000),
   receivedAt: z.string().min(1),
   sampleKey: z.string().min(1).max(40).nullable(),
 });
@@ -102,6 +108,10 @@ export const changeSchema = z.object({
   proposedTitle: z.string().max(160).nullable(),
   proposedStatus: z.enum(nodeStatuses).nullable(),
   proposedKey: z.string().max(60).nullable().optional(),
+  normalised: z.string().max(80).optional(),
+  support: z.enum(supportLevels).optional(),
+  supportSource: z.enum(supportSources).optional(),
+  refinement: z.boolean().optional(),
 });
 
 export const impactSchema = z.object({
@@ -181,8 +191,8 @@ export const openItemSchema = z.object({
   key: z.string().min(1).max(60),
   decisionKey: z.string().min(1).max(60),
   title: z.string().max(160),
-  kind: z.enum(["open", "missing", "deferred", "exclusion_conflict"]),
-  status: z.enum(["Confirmed", "Unclear", "Missing", "Excluded"]),
+  kind: z.enum(["open", "missing", "deferred", "exclusion_conflict", "clarification"]),
+  status: z.enum(["Confirmed", "Unclear", "Missing", "Excluded", "Deferred"]),
   quote: z.string().max(1200),
   reason: z.string().max(400),
 });

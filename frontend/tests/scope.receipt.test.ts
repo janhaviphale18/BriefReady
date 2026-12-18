@@ -61,8 +61,9 @@ describe("reply context", () => {
     const { readReplyIntoProject } = await import("@/lib/scope/flows");
     await readReplyIntoProject(withManual, "We need a gallery page.", "Asha");
     const body = JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1].body));
-    expect(body.context.exclusions).toContain("pages");
-    expect(body.context.exclusions).not.toContain("onlinePayment");
+    const excludedKeys = body.context.exclusions.map((item: { key: string }) => item.key);
+    expect(excludedKeys).toContain("pages");
+    expect(excludedKeys).not.toContain("onlinePayment");
     expect(body.context.facts.length).toBeGreaterThan(0);
     expect(body.context.messages[0].role).toBe("request");
     expect(body.requirements.length).toBeLessThanOrEqual(13);

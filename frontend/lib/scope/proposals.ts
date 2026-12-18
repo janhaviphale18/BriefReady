@@ -8,16 +8,19 @@ type ChangeType = ChangeProposal["changes"][number]["type"];
 function legacyStatusToNode(status: LegacyStatus): NodeStatus {
   if (status === "Confirmed") return "stated";
   if (status === "Excluded") return "excluded";
+  if (status === "Deferred") return "deferred";
   return "open";
 }
 
 function legacyStatusLabel(status: LegacyStatus): string {
   if (status === "Confirmed") return "Stated";
   if (status === "Excluded") return "Excluded";
+  if (status === "Deferred") return "Deferred";
   return "Open";
 }
 
 function changeTypeFor(proposal: LegacyProposal): ChangeType {
+  if (proposal.after.status === "Deferred") return "deferral";
   if (proposal.before.status === "Missing") return "addition";
   if (proposal.after.status === "Excluded") return "removal";
   if (proposal.conflict) return "contradiction";
@@ -33,7 +36,8 @@ function changeTypeForScope(change: ScopeChange): ChangeType {
 }
 
 function proposedStatusForScope(change: ScopeChange): NodeStatus {
-  if (change.kind === "deferral") return "deferred";
+  if (change.kind === "deferral" || change.after.status === "Deferred") return "deferred";
+  if (change.conflict) return "conflicted";
   return legacyStatusToNode(change.after.status);
 }
 
@@ -88,6 +92,7 @@ export function proposalFromLegacy(
         proposedTitle: proposal.title,
         proposedStatus: legacyStatusToNode(proposal.after.status),
         proposedKey: proposal.decisionKey,
+        ...(proposal.refinement ? { refinement: true } : {}),
       },
     ],
     impact: impactFor(project, proposal.decisionKey),
@@ -123,6 +128,10 @@ export function proposalFromScopeChange(
         proposedTitle: change.title,
         proposedStatus: proposedStatusForScope(change),
         proposedKey: change.key,
+        ...(change.normalised ? { normalised: change.normalised } : {}),
+        ...(change.support ? { support: change.support } : {}),
+        ...(change.supportSource ? { supportSource: change.supportSource } : {}),
+        ...(change.refinement ? { refinement: true } : {}),
       },
     ],
     impact: impactFor(project, change.key),

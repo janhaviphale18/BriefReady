@@ -53,7 +53,7 @@ afterEach(async () => {
 });
 
 describe("storage migration", () => {
-  it("moves Round 2 data into IndexedDB and converts saved briefs", async () => {
+  it("moves legacy brief data into IndexedDB and converts saved briefs", async () => {
     localStorage.setItem(
       LIBRARY_STORAGE_KEY,
       JSON.stringify({ state: { briefs: [legacyBrief()] }, version: 0 }),
@@ -72,7 +72,7 @@ describe("storage migration", () => {
     expect(library).not.toBeNull();
   });
 
-  it("recovers an unsaved Round 2 workspace", async () => {
+  it("recovers an unsaved legacy workspace", async () => {
     const workspace: LegacyWorkspaceFile = {
       state: {
         request: "I need a portfolio website. I will send the photos.",

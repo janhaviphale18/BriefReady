@@ -7,8 +7,7 @@ import { Logo } from "@/components/brand/Logo";
 
 const links = [
   { href: "/workspace", label: "Workspace" },
-  { href: "/scope", label: "Scope" },
-  { href: "/briefs", label: "My briefs" },
+  { href: "/projects", label: "Projects" },
 ];
 
 export function SiteHeader({ children }: { children?: ReactNode }) {
@@ -20,7 +19,7 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
         <Logo />
         <nav className="hidden items-center gap-1 rounded-full border border-ink/10 bg-white/70 p-1 sm:flex" aria-label="Main">
           {links.map((link) => {
-            const active = pathname === link.href || (link.href === "/briefs" && pathname.startsWith("/briefs"));
+            const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
             return (
               <Link
                 key={link.href}

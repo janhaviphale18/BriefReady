@@ -19,7 +19,7 @@ type Filter = GraphFilter;
 
 const filters: Array<{ id: Filter; label: string }> = [
   { id: "all", label: "All" },
-  { id: "open", label: "Open" },
+  { id: "open", label: "Open / deferred" },
   { id: "approved", label: "Approved" },
   { id: "excluded", label: "Excluded" },
   { id: "template", label: "Template" },
@@ -69,8 +69,9 @@ export function GraphStage() {
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="chip">{project.nodes.length} nodes</span>
           <span className="chip">{project.edges.length} relations</span>
+          <span className="chip">{project.nodes.filter((node) => node.origin === "client").length} with client wording</span>
           <span className="chip">
-            {project.nodes.filter((node) => node.origin === "client").length} with client wording
+            {project.nodes.filter((node) => node.status === "deferred").length} deferred
           </span>
           {project.sampleKey && <span className="chip border-unclear/25 text-unclear">Sample request</span>}
         </div>

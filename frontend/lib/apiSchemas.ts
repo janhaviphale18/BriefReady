@@ -47,13 +47,17 @@ const factSchema = z.object({
   end: z.number().int().nonnegative(),
   reason: z.string(),
   source: z.enum(["request", "reply", "manual"]),
+  normalised: z.string().optional(),
+  support: z.enum(["supported", "unclear", "contradicted", "unchecked"]).optional(),
+  supportSource: z.enum(["ai", "rules", "none"]).optional(),
+  refinement: z.boolean().optional(),
 });
 
 const openItemSchema = z.object({
   key: z.string(),
   decisionKey: z.string(),
   title: z.string(),
-  kind: z.enum(["open", "missing", "deferred", "exclusion_conflict"]),
+  kind: z.enum(["open", "missing", "deferred", "exclusion_conflict", "clarification"]),
   status: z.enum(statuses),
   quote: z.string(),
   reason: z.string(),
@@ -77,6 +81,10 @@ const scopeChangeSchema = z.object({
   rejectedPrior: z.boolean(),
   source: engineSchema,
   createdAt: z.string(),
+  normalised: z.string().optional(),
+  support: z.enum(["supported", "unclear", "contradicted", "unchecked"]).optional(),
+  supportSource: z.enum(["ai", "rules", "none"]).optional(),
+  refinement: z.boolean().optional(),
 });
 
 const keyRefSchema = z.union([
@@ -97,6 +105,7 @@ export const replyContextSchema = z.object({
         start: z.number().int().nonnegative().optional(),
         end: z.number().int().nonnegative().optional(),
         reason: z.string().optional(),
+        normalised: z.string().optional(),
       }),
     )
     .optional(),
@@ -126,6 +135,7 @@ const proposalSchema = z.object({
   rejectedPrior: z.boolean(),
   source: engineSchema,
   createdAt: z.string(),
+  refinement: z.boolean().optional(),
 });
 
 export const analysisResponseSchema = z.object({

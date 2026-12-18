@@ -46,6 +46,9 @@ export const proposalStatuses = [
   "edited",
 ] as const;
 
+export const supportLevels = ["supported", "unclear", "contradicted", "unchecked"] as const;
+export const supportSources = ["ai", "rules", "none"] as const;
+
 export const scenarioTags = ["a", "b", "shared"] as const;
 
 export const scenarioStatuses = ["draft", "chosen_a", "chosen_b", "rejected", "needs_client"] as const;
@@ -73,3 +76,5 @@ export type ScenarioTag = (typeof scenarioTags)[number];
 export type ScenarioStatus = (typeof scenarioStatuses)[number];
 export type EvidenceStatus = (typeof evidenceStatuses)[number];
 export type AdmissionKind = (typeof admissionKinds)[number];
+export type SupportLevel = (typeof supportLevels)[number];
+export type SupportSource = (typeof supportSources)[number];

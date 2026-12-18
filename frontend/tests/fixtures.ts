@@ -1,5 +1,9 @@
-import { decisionFor } from "@/lib/decisions";
 import type { DecisionKey, Proposal, Requirement, Status } from "@/lib/types";
+
+function titleFor(key: string): string {
+  const spaced = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase() + " flow";
+}
 
 export function requirement(
   decisionKey: DecisionKey,
@@ -10,7 +14,7 @@ export function requirement(
   return {
     id: decisionKey,
     decisionKey,
-    title: decisionFor(decisionKey).title,
+    title: titleFor(decisionKey),
     value,
     status,
     quote,
@@ -23,7 +27,7 @@ export function proposal(decisionKey: DecisionKey, overrides: Partial<Proposal> 
   const base: Proposal = {
     id: `proposal-${decisionKey}`,
     decisionKey,
-    title: decisionFor(decisionKey).title,
+    title: titleFor(decisionKey),
     before: { status: "Unclear", value: "Not decided" },
     after: { status: "Confirmed", value: "Live slots" },
     quote: "Customers must choose a time slot.",

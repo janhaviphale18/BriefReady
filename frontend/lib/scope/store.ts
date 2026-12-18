@@ -1,7 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { samples } from "../samples";
-import { getProject, saveProject } from "../storage/repository";
+import { getProject } from "../storage/repository";
 import { dexieStateStorage } from "../storage/stateStorage";
 import { DISPLAY_NAME_KEY } from "../storage/keys";
 import { freezeBaseline } from "./baseline";
@@ -14,7 +13,13 @@ import { nowIso } from "./project";
 import { applySimulatedPlan } from "./aiApply";
 import { applyVariant } from "./simulate";
 import { stageReady } from "./stages";
-import { runAnalyse, runReadReply, runSimulate } from "./storeFlows";
+import {
+  persistCurrentProject,
+  runAnalyse,
+  runGuidedExample,
+  runReadReply,
+  runSimulate,
+} from "./storeFlows";
 import { pushHistory, redoState, undoState } from "./storeHistory";
 import { initialState, type ScopeStore } from "./storeTypes";
 
@@ -133,12 +138,20 @@ export const useScopeStore = create<ScopeStore>()(
             set({ error: "That project is no longer in this browser." });
             return;
           }
-          set({ project, stage: "graph", history: [], future: [], error: "", notice: "Project opened.", simulation: null });
+          set({
+            project,
+            stage: project.nodes.length > 0 ? "graph" : "paste",
+            history: [],
+            future: [],
+            error: "",
+            notice: "Project opened.",
+            simulation: null,
+          });
         },
         replaceProject: (project) => {
           set({
             project,
-            stage: "graph",
+            stage: project.nodes.length > 0 ? "graph" : "paste",
             draftRequest: project.messages.find((message) => message.kind === "request")?.text ?? get().draftRequest,
             history: [],
             future: [],
@@ -149,16 +162,7 @@ export const useScopeStore = create<ScopeStore>()(
           void get().persistProject();
         },
         newProject: () => set({ ...initialState, displayName: get().displayName }),
-        startJudgeTour: async () => {
-          set({ draftRequest: samples[0]?.text ?? "", error: "", notice: "" });
-          await get().analyse();
-          if (get().project) {
-            set({
-              notice:
-                "Judge tour ready. Work left to right: Label, Graph, Simulate, Reply, Baseline, then Drift. Undo and redo stay available in the header.",
-            });
-          }
-        },
+        startGuidedExample: () => runGuidedExample({ set, get }),
         approve: (id) => {
           const project = get().project;
           if (!project) return;
@@ -216,17 +220,7 @@ export const useScopeStore = create<ScopeStore>()(
           set({ ...next, notice: "Last change restored." });
           void get().persistProject();
         },
-        persistProject: async () => {
-          const project = get().project;
-          if (!project) return;
-          set({ saving: true });
-          try {
-            await saveProject(project);
-            set({ saving: false });
-          } catch {
-            set({ saving: false, error: "The project could not be saved to this browser." });
-          }
-        },
+        persistProject: () => persistCurrentProject({ set, get }),
         clearError: () => set({ error: "" }),
         clearNotice: () => set({ notice: "" }),
       };

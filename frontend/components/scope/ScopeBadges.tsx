@@ -1,5 +1,6 @@
 import { Ban, CheckCircle2, CircleAlert, CircleDashed, CircleDot, Flag, Quote, Sparkles } from "lucide-react";
 import type { NodeOrigin, NodeStatus, NodeType } from "@/lib/scope/model";
+import type { SupportLevel, SupportSource } from "@/lib/types";
 
 export const scopeStatusMeta: Record<
   NodeStatus,
@@ -55,6 +56,35 @@ export function OriginBadge({ origin }: { origin: NodeOrigin }) {
     >
       <Icon className="size-3.5" aria-hidden="true" />
       {meta.label}
+    </span>
+  );
+}
+
+export const supportMeta: Record<SupportLevel, { label: string; className: string; icon: typeof CheckCircle2 }> = {
+  supported: { label: "Supported", className: "border-confirmed/25 bg-confirmed/8 text-confirmed", icon: CheckCircle2 },
+  unclear: { label: "Support unclear", className: "border-unclear/25 bg-unclear/8 text-unclear", icon: CircleAlert },
+  contradicted: { label: "Contradicted", className: "border-missing/30 bg-missing/8 text-missing", icon: Ban },
+  unchecked: { label: "Unchecked", className: "border-ink/20 bg-ink/5 text-ink/70", icon: CircleDashed },
+};
+
+export const supportSourceLabels: Record<SupportSource, string> = {
+  ai: "AI check",
+  rules: "Rule check",
+  none: "No check",
+};
+
+export function SupportBadge({ level, source }: { level: SupportLevel; source?: SupportSource }) {
+  const meta = supportMeta[level];
+  const Icon = meta.icon;
+  const sourceLabel = source ? supportSourceLabels[source] : "";
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${meta.className}`}
+      title={sourceLabel || undefined}
+    >
+      <Icon className="size-3.5" aria-hidden="true" />
+      {meta.label}
+      {sourceLabel ? ` · ${sourceLabel}` : ""}
     </span>
   );
 }

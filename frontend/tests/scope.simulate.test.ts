@@ -61,7 +61,7 @@ describe("parallel build simulator", () => {
     expect(result.error).toContain("no longer in the graph");
   });
 
-  it("labels each plan with its source so judges can tell templates from AI", () => {
+  it("labels each plan with its source so templates are distinguishable from AI", () => {
     const scenario = buildScenario(makeProject(), nodeId("decision", "booking"), at)!;
     expect(scenario.planA.source).toBe("template");
     expect(scenario.planB.source).toBe("template");

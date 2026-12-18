@@ -91,11 +91,11 @@ export function ReplyStage({ mode = "reply" }: { mode?: "reply" | "drift" }) {
           className="field mt-3 min-h-32 resize-y"
           value={draftReply}
           onChange={(event) => setDraftReply(event.target.value)}
-          maxLength={8000}
+          maxLength={20000}
           placeholder={placeholderFor(project)}
         />
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-ink/70">{draftReply.length.toLocaleString()} / 8,000 characters · draft kept in this browser</p>
+          <p className="text-xs text-ink/70">{draftReply.length.toLocaleString()} / 20,000 characters · draft kept in this browser</p>
           <Button onClick={() => void readClientReply()} disabled={reading || draftReply.trim().length === 0}>
             {reading ? <Spinner label="Reading the reply" /> : <ArrowRight className="size-4" aria-hidden="true" />}
             {reading ? "" : "Read the reply"}
@@ -104,7 +104,9 @@ export function ReplyStage({ mode = "reply" }: { mode?: "reply" | "drift" }) {
       </section>
 
       <div className="flex flex-wrap gap-1.5">
-        <span className="chip">{pending.length} pending changes</span>
+        <span className="chip">
+          {pending.length} pending change{pending.length === 1 ? "" : "s"}
+        </span>
         <span className="chip">{decided} already decided</span>
         <span className="chip">{openItems.length} open items</span>
       </div>

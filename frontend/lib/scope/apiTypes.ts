@@ -1,4 +1,4 @@
-import type { Engine, RequirementSource, Status } from "../types";
+import type { Engine, RequirementSource, Status, SupportLevel, SupportSource } from "../types";
 
 export interface ScopeFact {
   id: string;
@@ -12,9 +12,13 @@ export interface ScopeFact {
   end: number;
   reason: string;
   source: RequirementSource;
+  normalised?: string;
+  support?: SupportLevel;
+  supportSource?: SupportSource;
+  refinement?: boolean;
 }
 
-export type OpenItemKind = "open" | "missing" | "deferred" | "exclusion_conflict";
+export type OpenItemKind = "open" | "missing" | "deferred" | "exclusion_conflict" | "clarification";
 
 export interface OpenItem {
   key: string;
@@ -46,6 +50,10 @@ export interface ScopeChange {
   rejectedPrior: boolean;
   source: Engine;
   createdAt: string;
+  normalised?: string;
+  support?: SupportLevel;
+  supportSource?: SupportSource;
+  refinement?: boolean;
 }
 
 export interface ReplyContext {
@@ -59,6 +67,7 @@ export interface ReplyContext {
     start?: number;
     end?: number;
     reason?: string;
+    normalised?: string;
   }>;
   messages?: Array<{ role?: string; text: string }>;
   exclusions?: Array<string | { key: string; title?: string }>;

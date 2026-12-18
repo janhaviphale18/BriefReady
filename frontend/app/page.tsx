@@ -1,75 +1,60 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  BadgeCheck,
+  Braces,
   ClipboardPaste,
-  FileCheck2,
+  GitBranch,
+  GitCompareArrows,
   GitFork,
   MessageSquare,
-  Quote,
-  ReceiptText,
+  Radar,
   ShieldCheck,
   Sparkles,
   Tags,
 } from "lucide-react";
 import { SiteHeader } from "@/components/site/SiteHeader";
-import { ForkSplit } from "@/components/landing/ForkSplit";
-import { ScopeSection } from "@/components/landing/ScopeSection";
-import { StatusBadge } from "@/components/ui/StatusBadge";
-import type { Status } from "@/lib/types";
 
-const steps = [
+const stages = [
+  { name: "Paste", note: "Keep the request exactly as it arrived." },
+  { name: "Label", note: "Check every decision, quote and origin." },
+  { name: "Graph", note: "See dependencies, gaps and blockers." },
+  { name: "Simulate", note: "Compare two parallel builds for one decision." },
+  { name: "Reply", note: "Reconcile a client reply before changing scope." },
+  { name: "Baseline", note: "Approve and freeze a version with a receipt." },
+  { name: "Drift", note: "Track every change after the baseline." },
+];
+
+const features = [
   {
-    title: "Paste",
-    icon: ClipboardPaste,
-    body: "Drop in the client's message exactly as it arrived. Keep the loose wording.",
+    title: "Evidence-backed extraction",
+    icon: BadgeCheck,
+    body: "Paste the request or a long email thread. Each decision is extracted with an exact quote that must match the source text character for character, and unverified wording is flagged instead of trusted.",
   },
   {
-    title: "Label",
-    icon: Tags,
-    body: "Every decision gets Confirmed, Unclear, Missing or Excluded, backed by an exact quote.",
+    title: "Decision graph",
+    icon: GitBranch,
+    body: "Every deliverable, decision, dependency and open question becomes one connected graph. Search and filter it, or switch on evidence mode to see only items backed by a verified quote.",
   },
   {
-    title: "Fork",
+    title: "Parallel build simulator",
     icon: GitFork,
-    body: "See the two builds the same words allow, with a plain preview of each.",
+    body: "Pick an open decision and compare two realistic builds side by side: deliverables, requirements, risks, acceptance checks and the work each option creates.",
   },
   {
-    title: "Reply",
+    title: "Reply reconciliation",
     icon: MessageSquare,
-    body: "Paste their answer. Each proposed change waits for your verdict.",
+    body: "Paste the client's answer and see each proposed change with its quote, before and after values, and impact. Accept, reject, edit or defer it; manual exclusions stay protected.",
   },
   {
-    title: "Receipt",
-    icon: ReceiptText,
-    body: "Take settled scope, open decisions, checklist blockers and an editable Markdown brief.",
-  },
-];
-
-const exampleOutcomes: Array<{ title: string; status: Status; note: string }> = [
-  { title: "Booking flow", status: "Unclear", note: "“book tables soon”" },
-  { title: "Visual style", status: "Unclear", note: "“modern website”" },
-  { title: "Launch date", status: "Unclear", note: "“soon”" },
-  { title: "Content supplier", status: "Confirmed", note: "“We will provide the menu.”" },
-  { title: "Online payment", status: "Missing", note: "not mentioned" },
-  { title: "Pages", status: "Missing", note: "not mentioned" },
-  { title: "Finish line", status: "Missing", note: "not mentioned" },
-];
-
-const promises = [
-  {
-    title: "Find the fork before it becomes work.",
-    icon: GitFork,
-    body: "One vague phrase can mean an enquiry form or a live booking engine. BriefReady shows both versions while the change is still free.",
+    title: "Immutable baselines",
+    icon: ShieldCheck,
+    body: "Freeze an approved version with your name, time and a full snapshot. Baselines never mutate, and the receipt exports as Markdown for your records or client.",
   },
   {
-    title: "A quote or it didn't happen.",
-    icon: Quote,
-    body: "AI proposes labels. Code checks that every quote exists in the client's words. Hedged or negated wording stays open. You approve every change.",
-  },
-  {
-    title: "Leave with a receipt.",
-    icon: FileCheck2,
-    body: "The brief separates agreed scope from open decisions and names what each open decision holds up. Copy it, print it or download the Markdown.",
+    title: "Drift tracking",
+    icon: Radar,
+    body: "After a baseline is frozen, new replies and edits are compared against it. See what was added, removed, reworded or changed in status, then freeze a new version when needed.",
   },
 ];
 
@@ -77,220 +62,133 @@ export default function HomePage() {
   return (
     <div className="min-h-screen">
       <SiteHeader>
-        <Link href="/briefs" className="hidden text-xs font-semibold text-ink/70 hover:text-ink sm:inline-flex">
-          My briefs
-        </Link>
-        <Link href="/workspace" className="btn-primary px-4 py-2 text-xs">
-          Open workspace
-          <ArrowRight className="size-4" aria-hidden="true" />
+        <Link href="/workspace" className="btn-primary px-3 py-2 text-xs">
+          <Sparkles className="size-4" aria-hidden="true" />
+          Create a project
         </Link>
       </SiteHeader>
 
       <main>
-        <section className="relative overflow-hidden border-b border-ink/10 bg-mist">
-          <div className="grid-paper pointer-events-none absolute inset-0 opacity-50" aria-hidden="true" />
-          <div className="relative mx-auto grid max-w-7xl gap-9 px-4 py-12 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:py-16">
-            <div>
-              <p className="eyebrow">
-                <Sparkles className="size-3.5" aria-hidden="true" />
-                Scope before work
-              </p>
-              <h1 className="mt-3 text-5xl font-extrabold leading-[0.98] tracking-[-0.05em] sm:text-6xl lg:text-7xl">
-                The client asked for a website.{" "}
-                <span className="text-cobalt">Half of it is still undecided.</span>
-              </h1>
-              <p className="mt-5 max-w-xl text-[16px] leading-relaxed text-ink/70 sm:text-lg">
-                Paste their message. BriefReady labels what is settled, shows the two builds their words allow, reads
-                their reply, and hands you a receipt with the blockers named.
-              </p>
-              <div className="mt-6 flex flex-wrap gap-2">
-                <Link href="/workspace" className="btn-primary px-6 py-3 text-base">
-                  Check a client request
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </Link>
-                <Link href="/workspace?sample=restaurant" className="btn-secondary px-6 py-3 text-base">
-                  Try the restaurant sample
-                </Link>
-              </div>
-              <p className="mt-3 text-xs font-semibold text-ink/70">
-                <Link href="/scope" className="underline decoration-cobalt/40 underline-offset-4 hover:text-cobalt">
-                  Or open the Round 3 Scope Reality Engine
-                </Link>{" "}
-                for the project graph, parallel builds and drift radar.
-              </p>
-              <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink/70">
-                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-confirmed" aria-hidden="true" />
-                No account. Saved in this browser. AI proposes; code checks every quote; you approve every change.
-              </p>
-              <dl className="mt-7 grid max-w-md grid-cols-3 gap-2">
-                {[
-                  ["5", "steps"],
-                  ["3", "samples"],
-                  ["0", "logins"],
-                ].map(([value, label]) => (
-                  <div key={label} className="rounded-xl border border-ink/10 bg-white/70 px-3 py-2.5">
-                    <dt className="sr-only">{label}</dt>
-                    <dd>
-                      <span className="font-display text-2xl font-extrabold tracking-[-0.04em]">{value}</span>
-                      <span className="ml-1 text-[11px] font-bold uppercase tracking-[0.12em] text-ink/70">{label}</span>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+        <section className="mx-auto max-w-7xl px-4 pb-14 pt-16 sm:px-6 lg:pt-24">
+          <div className="mx-auto max-w-3xl text-center">
+            <p className="eyebrow justify-center">
+              <Braces className="size-3.5" aria-hidden="true" />
+              Seven stages, one source of truth
+            </p>
+            <h1 className="mt-4 font-display text-4xl font-extrabold leading-[1.05] tracking-[-0.05em] sm:text-6xl">
+              Turn unclear requests into clear, controlled projects.
+            </h1>
+            <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-ink/65 sm:text-lg">
+              Paste what the client actually wrote, separate what is agreed from what is still open, and keep every
+              later reply tied to the evidence behind it.
+            </p>
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <Link href="/workspace" className="btn-primary px-5 py-3 text-sm">
+                Create a project
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+              <a href="#how-it-works" className="btn-secondary px-5 py-3 text-sm">
+                See how it works
+              </a>
             </div>
-            <ForkSplit />
-          </div>
-        </section>
-
-        <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:py-16" aria-labelledby="promises-heading">
-          <div className="max-w-2xl">
-            <p className="eyebrow">Why it exists</p>
-            <h2 id="promises-heading" className="mt-2 text-4xl font-extrabold tracking-[-0.04em] sm:text-5xl">
-              The expensive part is the sentence nobody checked.
-            </h2>
-            <p className="mt-3 text-[15px] leading-relaxed text-ink/65">
-              A request is not a brief. BriefReady turns the gap into visible choices, exact evidence and a receipt you
-              can send before the build starts.
+            <p className="mt-4 text-xs text-ink/70">
+              No account. Projects stay in this browser. Works with AI extraction or a deterministic rules fallback.
             </p>
           </div>
-          <div className="mt-7 grid gap-3 md:grid-cols-3">
-            {promises.map((promise, index) => {
-              const Icon = promise.icon;
-              return (
-                <article key={promise.title} className="rounded-2xl border border-ink/10 bg-white p-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="grid size-10 place-items-center rounded-xl bg-cobalt/10 text-cobalt">
-                      <Icon className="size-5" aria-hidden="true" />
-                    </span>
-                    <span className="font-display text-3xl font-extrabold text-ink/70">0{index + 1}</span>
-                  </div>
-                  <h3 className="mt-3 text-xl font-extrabold leading-tight">{promise.title}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-ink/70">{promise.body}</p>
-                </article>
-              );
-            })}
+
+          <div className="mt-14 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {stages.map((stage, index) => (
+              <div key={stage.name} className="panel">
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-cobalt">
+                  Stage {index + 1}
+                </p>
+                <h2 className="mt-1.5 text-base font-bold">{stage.name}</h2>
+                <p className="mt-1 text-xs leading-relaxed text-ink/65">{stage.note}</p>
+              </div>
+            ))}
           </div>
         </section>
 
-        <section className="border-y border-ink/10 bg-white/60" aria-labelledby="steps-heading">
-          <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:py-16">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div className="max-w-2xl">
-                <p className="eyebrow">How it works</p>
-                <h2 id="steps-heading" className="mt-2 text-4xl font-extrabold tracking-[-0.04em] sm:text-5xl">
-                  Five steps. One original request.
-                </h2>
-              </div>
-              <Link href="/workspace" className="btn-secondary">
-                Start with a request
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Link>
+        <section id="how-it-works" className="scroll-mt-24 border-y border-ink/10 bg-white/60">
+          <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+            <div className="max-w-2xl">
+              <p className="eyebrow">See how it works</p>
+              <h2 className="mt-2 font-display text-3xl font-extrabold tracking-[-0.04em] sm:text-4xl">
+                One project, seven stages, no hidden promises.
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-ink/65 sm:text-base">
+                Start on Paste and move left to right. Nothing is approved automatically, and a baseline is only frozen
+                when you choose to freeze it.
+              </p>
             </div>
-            <ol className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              {steps.map((step, index) => {
-                const Icon = step.icon;
+
+            <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {features.map((feature) => {
+                const Icon = feature.icon;
                 return (
-                  <li key={step.title} className="rounded-2xl border border-ink/10 bg-white p-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="grid size-9 place-items-center rounded-lg bg-ink text-white">
-                        <Icon className="size-5" aria-hidden="true" />
-                      </span>
-                      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink/70">
-                        {index + 1} / 5
-                      </span>
-                    </div>
-                    <h3 className="mt-3 text-lg font-extrabold">{step.title}</h3>
-                    <p className="mt-1 text-xs leading-relaxed text-ink/70">{step.body}</p>
-                  </li>
+                  <article key={feature.title} className="panel flex flex-col gap-2">
+                    <span className="inline-flex size-9 items-center justify-center rounded-xl bg-cobalt/10 text-cobalt">
+                      <Icon className="size-4" aria-hidden="true" />
+                    </span>
+                    <h3 className="text-lg font-extrabold">{feature.title}</h3>
+                    <p className="text-sm leading-relaxed text-ink/65">{feature.body}</p>
+                  </article>
                 );
               })}
-            </ol>
-          </div>
-        </section>
-
-        <ScopeSection />
-
-        <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:py-16" aria-labelledby="demo-heading">
-          <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
-            <div>
-              <p className="eyebrow">The restaurant demo</p>
-              <h2 id="demo-heading" className="mt-2 text-4xl font-extrabold tracking-[-0.04em] sm:text-5xl">
-                One message. Three open decisions before you quote.
-              </h2>
-              <p className="mt-3 text-[15px] leading-relaxed text-ink/65">
-                The restaurant request looks simple until you split it. Booking could be an enquiry form or a live
-                diary. “Soon” is not a date. “Modern” is not a direction. The menu is supplied; payment, pages and the
-                finish line are silent.
-              </p>
-              <p className="mt-3 text-[15px] leading-relaxed text-ink/65">
-                Paste the client reply and the same screen shows what changed, what stayed open and what each decision
-                is holding up. The receipt is available from the first check, not after a five-step gate.
-              </p>
-              <Link href="/workspace?sample=restaurant" className="btn-primary mt-5">
-                Run the demo
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Link>
             </div>
-            <div className="rounded-2xl border border-ink/10 bg-white p-4 sm:p-5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink/70">Example outcomes</p>
-                <span className="chip">Restaurant sample</span>
-              </div>
-              <ul className="mt-3 space-y-2">
-                {exampleOutcomes.map((outcome) => (
-                  <li
-                    key={outcome.title}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-fog px-3 py-2"
-                  >
-                    <div>
-                      <p className="text-sm font-semibold">{outcome.title}</p>
-                      <p className="text-[11px] text-ink/70">{outcome.note}</p>
-                    </div>
-                    <StatusBadge status={outcome.status} />
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-3 text-[11px] leading-relaxed text-ink/70">
-                The sample has a clearly labelled saved result. Other requests are checked live by Gemini, with Groq as
-                the fallback, or by the labelled rules engine when no AI provider is configured.
-              </p>
+
+            <div className="mt-10 flex flex-wrap items-center gap-3">
+              <Link href="/workspace" className="btn-primary px-5 py-3 text-sm">
+                <ClipboardPaste className="size-4" aria-hidden="true" />
+                Create a project
+              </Link>
+              <Link href="/workspace?sample=bakery" className="btn-secondary px-5 py-3 text-sm">
+                <Tags className="size-4" aria-hidden="true" />
+                Try the bakery sample
+              </Link>
             </div>
           </div>
         </section>
 
-        <section className="border-t border-ink/10 bg-ink text-white">
-          <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-5 px-4 py-10 sm:px-6 md:flex-row md:items-center">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/70">Before the build</p>
-              <h2 className="mt-2 max-w-xl text-3xl font-extrabold tracking-[-0.04em] sm:text-4xl">
-                Find the undecided thing while it is still cheap to change.
-              </h2>
+        <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="panel">
+              <GitCompareArrows className="size-5 text-cobalt" aria-hidden="true" />
+              <h2 className="mt-2 text-base font-bold">Decide with a before and after</h2>
+              <p className="mt-1 text-sm leading-relaxed text-ink/65">
+                Every reply proposal shows the current scope, the proposed value and the exact quote it came from.
+              </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Link href="/workspace" className="btn-primary bg-white px-5 py-3 text-ink hover:bg-mist">
-                Check a request
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Link>
-              <Link
-                href="/briefs"
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-white/20 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
-              >
-                My briefs
-              </Link>
+            <div className="panel">
+              <ShieldCheck className="size-5 text-cobalt" aria-hidden="true" />
+              <h2 className="mt-2 text-base font-bold">Keep an audit trail</h2>
+              <p className="mt-1 text-sm leading-relaxed text-ink/65">
+                Approvals, deferrals, exclusions and baseline freezes are written into the project history with a name
+                and time.
+              </p>
+            </div>
+            <div className="panel">
+              <Radar className="size-5 text-cobalt" aria-hidden="true" />
+              <h2 className="mt-2 text-base font-bold">Spot scope creep early</h2>
+              <p className="mt-1 text-sm leading-relaxed text-ink/65">
+                Freeze a baseline, then compare later replies and edits against it instead of relying on memory.
+              </p>
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-ink/10 bg-mist">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 text-xs text-ink/70 sm:px-6 md:flex-row md:items-center md:justify-between">
-          <p>
-            <strong className="text-ink">BriefReady</strong> · A scope receipt for freelance web work. Not a contract.
-          </p>
-          <p className="max-w-xl leading-relaxed">
-            Requests are sent to Google Gemini or Groq only when you press Check the request, Read the reply, or open
-            Simulate. Don&apos;t paste confidential or personal details. Briefs stay in this browser.
-          </p>
+      <footer className="border-t border-ink/10">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-8 text-xs text-ink/70 sm:px-6">
+          <p>BriefReady turns unclear requests into clear, controlled projects.</p>
+          <div className="flex gap-4">
+            <Link href="/workspace" className="font-semibold hover:text-ink">
+              Workspace
+            </Link>
+            <Link href="/projects" className="font-semibold hover:text-ink">
+              Projects
+            </Link>
+          </div>
         </div>
       </footer>
     </div>

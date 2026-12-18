@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { WorkspaceShell } from "@/components/workspace/WorkspaceShell";
+import { ScopeShell } from "@/components/scope/ScopeShell";
 
 export const metadata: Metadata = {
   title: "Workspace",
-  description: "Paste a client request, label the decisions, see the forks, read the reply and take a scope receipt.",
+  description:
+    "Paste a client request, label the decisions with evidence, explore the graph, simulate parallel builds, read replies, freeze baselines and track drift.",
 };
 
 export default async function WorkspacePage({
@@ -12,5 +13,5 @@ export default async function WorkspacePage({
   searchParams: Promise<{ sample?: string }>;
 }) {
   const params = await searchParams;
-  return <WorkspaceShell initialSample={params.sample} />;
+  return <ScopeShell initialSample={params.sample} />;
 }

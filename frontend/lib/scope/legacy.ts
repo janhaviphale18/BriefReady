@@ -63,7 +63,7 @@ function requirementNode(
     {
       at: createdAt,
       action: "created",
-      note: "Migrated from a Round 2 brief.",
+      note: "Migrated from an earlier brief.",
       fromStatus: null,
       toStatus: status,
     },
@@ -72,7 +72,7 @@ function requirementNode(
     history.push({
       at: updatedAt,
       action: "approved",
-      note: `Carried over from a Round 2 Confirmed decision. Recorded for ${actor}.`,
+      note: `Carried over from an earlier confirmed decision. Recorded for ${actor}.`,
       fromStatus: "open",
       toStatus: "approved",
     });

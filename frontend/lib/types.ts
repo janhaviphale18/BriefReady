@@ -1,8 +1,12 @@
 import type { OpenItem, ScopeChange, ScopeFact } from "./scope/apiTypes";
 
-export type Status = "Confirmed" | "Unclear" | "Missing" | "Excluded";
+export type Status = "Confirmed" | "Unclear" | "Missing" | "Excluded" | "Deferred";
 
-export const statuses = ["Confirmed", "Unclear", "Missing", "Excluded"] as const;
+export const statuses = ["Confirmed", "Unclear", "Missing", "Excluded", "Deferred"] as const;
+
+export type SupportLevel = "supported" | "unclear" | "contradicted" | "unchecked";
+
+export type SupportSource = "ai" | "rules" | "none";
 
 export const decisionKeys = [
   "booking",
@@ -94,6 +98,7 @@ export interface Proposal {
   source: Engine;
   createdAt: string;
   verdict: Verdict;
+  refinement?: boolean;
 }
 
 export type LedgerKind = "analysis" | "reply" | "proposal" | "verdict" | "edit";

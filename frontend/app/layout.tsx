@@ -18,11 +18,11 @@ const instrument = Instrument_Sans({
 
 export const metadata: Metadata = {
   title: {
-    default: "BriefReady — break the brief before it breaks the project",
+    default: "BriefReady — turn unclear requests into clear, controlled projects",
     template: "%s · BriefReady",
   },
   description:
-    "Paste a client request, label what is decided, find the loopholes, read the reply and get a scope receipt with blockers.",
+    "Paste a client request, verify the evidence, explore the decision graph, simulate parallel builds, reconcile replies, freeze baselines and track drift.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

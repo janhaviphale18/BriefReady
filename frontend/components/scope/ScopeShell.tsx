@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { FolderOpen, Info, Redo2, RotateCcw, Undo2 } from "lucide-react";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { Button } from "@/components/ui/Button";
@@ -13,7 +14,7 @@ import { GraphStage } from "@/components/scope/GraphStage";
 import { SimulateStage } from "@/components/scope/SimulateStage";
 import { ReplyStage } from "@/components/scope/ReplyStage";
 import { BaselineStage } from "@/components/scope/BaselineStage";
-import { ProjectPicker } from "@/components/scope/ProjectPicker";
+import { sampleByKey } from "@/lib/samples";
 import { evidenceCounts } from "@/lib/scope/build";
 import { stageInfo } from "@/lib/scope/stages";
 import { useScopeStore } from "@/lib/scope/store";
@@ -25,7 +26,7 @@ const engineLabels: Record<string, string> = {
   sample: "Sample request · rules engine",
 };
 
-export function ScopeShell() {
+export function ScopeShell({ initialSample }: { initialSample?: string }) {
   const hydrated = useScopeStore((state) => state.hydrated);
   const setHydrated = useScopeStore((state) => state.setHydrated);
   const stage = useScopeStore((state) => state.stage);
@@ -33,6 +34,7 @@ export function ScopeShell() {
   const saving = useScopeStore((state) => state.saving);
   const draftRequest = useScopeStore((state) => state.draftRequest);
   const draftReply = useScopeStore((state) => state.draftReply);
+  const setDraftRequest = useScopeStore((state) => state.setDraftRequest);
   const error = useScopeStore((state) => state.error);
   const notice = useScopeStore((state) => state.notice);
   const clearError = useScopeStore((state) => state.clearError);
@@ -40,8 +42,8 @@ export function ScopeShell() {
   const undo = useScopeStore((state) => state.undo);
   const redo = useScopeStore((state) => state.redo);
   const newProject = useScopeStore((state) => state.newProject);
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
+  const appliedSample = useRef(false);
 
   useEffect(() => {
     if (useScopeStore.persist.hasHydrated()) {
@@ -50,6 +52,14 @@ export function ScopeShell() {
     }
     return useScopeStore.persist.onFinishHydration(() => setHydrated(true));
   }, [setHydrated]);
+
+  useEffect(() => {
+    if (!hydrated || appliedSample.current || !initialSample) return;
+    const sample = sampleByKey(initialSample);
+    if (!sample) return;
+    appliedSample.current = true;
+    if (useScopeStore.getState().draftRequest.trim().length === 0) setDraftRequest(sample.text);
+  }, [hydrated, initialSample, setDraftRequest]);
 
   if (!hydrated) {
     return (
@@ -67,6 +77,7 @@ export function ScopeShell() {
   const decisions = project ? project.nodes.filter((node) => node.type === "decision") : [];
   const approved = decisions.filter((node) => node.status === "approved").length;
   const open = decisions.filter((node) => node.status === "open" || node.status === "proposed" || node.status === "conflicted").length;
+  const deferred = decisions.filter((node) => node.status === "deferred").length;
   const excluded = decisions.filter((node) => node.status === "excluded").length;
   const draftKept =
     (stage === "paste" && draftRequest.trim().length > 0) || (stage !== "paste" && draftReply.trim().length > 0);
@@ -79,10 +90,10 @@ export function ScopeShell() {
   return (
     <div className="min-h-screen">
       <SiteHeader>
-        <Button variant="ghost" onClick={() => setPickerOpen(true)} className="px-2 sm:px-3">
+        <Link href="/projects" className="btn-ghost px-2 sm:px-3">
           <FolderOpen className="size-4" aria-hidden="true" />
           <span className="hidden sm:inline">Projects</span>
-        </Button>
+        </Link>
         <Button variant="ghost" onClick={undo} className="px-2 sm:px-3">
           <Undo2 className="size-4" aria-hidden="true" />
           <span className="hidden sm:inline">Undo</span>
@@ -100,7 +111,7 @@ export function ScopeShell() {
       <main className="mx-auto max-w-7xl px-4 pb-16 pt-5 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="eyebrow">Round 3 · Scope Reality Engine</p>
+            <p className="eyebrow">Website scope workspace</p>
             <h1 className="mt-1 truncate font-display text-3xl font-extrabold tracking-[-0.04em] sm:text-4xl">
               {project?.name ?? "New scope project"}
             </h1>
@@ -109,6 +120,7 @@ export function ScopeShell() {
               {project && <span className="chip">{project.nodes.length} nodes</span>}
               {project && <span className="chip">{approved} approved</span>}
               {project && <span className="chip">{open} open</span>}
+              {project && <span className="chip">{deferred} deferred</span>}
               {project && <span className="chip">{excluded} excluded</span>}
               {evidence.verified > 0 && (
                 <span className="chip border-confirmed/25 text-confirmed">{evidence.verified} quotes verified</span>
@@ -155,8 +167,6 @@ export function ScopeShell() {
           {stage === "drift" && <ReplyStage mode="drift" />}
         </div>
       </main>
-
-      <ProjectPicker open={pickerOpen} onOpenChange={setPickerOpen} />
 
       <Dialog
         open={resetOpen}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { BadgeCheck, CircleSlash, Clock, Quote, Save, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { EvidenceBadge, OriginBadge, ScopeStatusBadge, typeLabels } from "@/components/scope/ScopeBadges";
+import { EvidenceBadge, OriginBadge, ScopeStatusBadge, SupportBadge, typeLabels } from "@/components/scope/ScopeBadges";
 import type { ScopeNode } from "@/lib/scope/model";
 import { useScopeStore } from "@/lib/scope/store";
 
@@ -27,7 +27,12 @@ export function NodeInspector({ node }: { node: ScopeNode }) {
         <ScopeStatusBadge status={node.status} />
         <OriginBadge origin={node.origin} />
         <EvidenceBadge status={node.evidence?.status ?? "none"} />
+        {node.support && <SupportBadge level={node.support} source={node.supportSource} />}
+        {node.refinement && <span className="chip border-cobalt/25 text-cobalt">Refines stated wording</span>}
       </div>
+      {node.normalised && (
+        <p className="text-[11px] font-semibold text-ink/70">Normalised value: {node.normalised}</p>
+      )}
 
       <label className="block text-xs font-bold uppercase tracking-[0.1em] text-ink/70">
         Title
@@ -60,7 +65,7 @@ export function NodeInspector({ node }: { node: ScopeNode }) {
       )}
 
       <div className="flex flex-wrap gap-1.5">
-        {node.status !== "approved" && node.status !== "excluded" && (
+        {node.status !== "approved" && node.status !== "excluded" && node.status !== "deferred" && (
           <Button onClick={() => approve(node.id)} className="px-3 py-1.5 text-xs">
             <BadgeCheck className="size-3.5" aria-hidden="true" />
             Approve

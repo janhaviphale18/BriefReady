@@ -1,44 +1,23 @@
-import type { AnalysisResponse, Requirement, ScopeFact, VagueTerm } from "../types";
-import { admissionId, edgeId, hash64, messageId, nodeId } from "./ids";
+import type { AnalysisResponse, Requirement } from "../types";
+import { admissionId, hash64, messageId } from "./ids";
+import { addQuestions, buildFactNode, chooseVariantTag } from "./factGraph";
 import type { Evidence, NodeOrigin, NodeStatus, Project, ScopeNode } from "./model";
 import { locateQuote, verifiedEvidence } from "./quote";
 import { projectNameFromRequest } from "./project";
 import { skeletonGraph, type DecisionInput } from "./templateGraph";
 
-const variantBWords = [
-  "live",
-  "slot",
-  "calendar",
-  "availability",
-  "self-service",
-  "self service",
-  "customer account",
-  "accounts",
-  "multi-page",
-  "multi page",
-  "delivery",
-  "reminder",
-  "custom",
-  "formal handover",
-  "client edits",
-  "mock-up",
-  "moodboard",
-];
-
-export function chooseVariantTag(value: string): "a" | "b" {
-  const normalized = value.toLowerCase();
-  return variantBWords.some((word) => normalized.includes(word)) ? "b" : "a";
-}
+export { chooseVariantTag } from "./factGraph";
 
 function statusFor(requirement: Requirement, evidence: Evidence | null): NodeStatus {
   if (requirement.status === "Excluded") return "excluded";
+  if (requirement.status === "Deferred") return "deferred";
   if (requirement.status === "Confirmed" && evidence?.status === "verified") return "stated";
   return "open";
 }
 
 function originFor(requirement: Requirement, evidence: Evidence | null): NodeOrigin {
-  if (evidence?.status === "verified") return "client";
-  return requirement.status === "Missing" ? "template" : "inferred";
+  if (requirement.status === "Missing" || !evidence) return "template";
+  return evidence.status === "verified" ? "client" : "inferred";
 }
 
 function decisionInput(requirement: Requirement, evidence: Evidence | null): DecisionInput {
@@ -50,112 +29,6 @@ function decisionInput(requirement: Requirement, evidence: Evidence | null): Dec
     origin: originFor(requirement, evidence),
     tag: chooseVariantTag(requirement.value),
   };
-}
-
-function factStatus(fact: ScopeFact): NodeStatus {
-  if (fact.status === "Excluded") return "excluded";
-  if (fact.status === "Confirmed") return "stated";
-  return "open";
-}
-
-function factOrigin(fact: ScopeFact, evidence: Evidence | null): NodeOrigin {
-  if (fact.status === "Missing" || !evidence) return "template";
-  return "client";
-}
-
-function factEvidence(fact: ScopeFact, request: string, requestMessageId: string): Evidence | null {
-  if (!fact.quote.trim()) return null;
-  const located = locateQuote(request, fact.quote);
-  if (located) return verifiedEvidence(requestMessageId, request, located.text);
-  if (fact.status === "Missing") return null;
-  return {
-    messageId: requestMessageId,
-    quote: fact.quote.slice(0, 1200),
-    start: Math.max(0, fact.start),
-    end: Math.max(0, fact.end),
-    status: "unverified",
-  };
-}
-
-export function buildFactNode(
-  fact: ScopeFact,
-  request: string,
-  requestMessageId: string,
-  at: string,
-): ScopeNode {
-  const evidence = factEvidence(fact, request, requestMessageId);
-  const status = factStatus(fact);
-  const title = fact.key.endsWith("Alternative") ? `${fact.title} (alternative)` : fact.title;
-  return {
-    id: nodeId("decision", fact.key),
-    type: "decision",
-    title,
-    detail: (fact.value || "Not decided").slice(0, 800),
-    status,
-    origin: factOrigin(fact, evidence),
-    evidence,
-    scenarioTag: null,
-    decisionKey: fact.key,
-    createdAt: at,
-    history: [
-      {
-        at,
-        action: "created",
-        note: "Extracted as an atomic scope fact.",
-        fromStatus: null,
-        toStatus: status,
-      },
-    ],
-  };
-}
-
-function questionNode(term: VagueTerm, request: string, requestMessageId: string, at: string): ScopeNode | null {
-  const located = locateQuote(request, term.phrase);
-  if (!located) return null;
-  return {
-    id: nodeId("question", `${term.decisionKey ?? "general"}:${term.phrase}`),
-    type: "question",
-    title: term.phrase,
-    detail: term.explanation,
-    status: "open",
-    origin: "client",
-    evidence: verifiedEvidence(requestMessageId, request, located.text),
-    scenarioTag: null,
-    decisionKey: term.decisionKey ?? null,
-    createdAt: at,
-    history: [
-      { at, action: "created", note: "Vague wording found in the request.", fromStatus: null, toStatus: "open" },
-    ],
-  };
-}
-
-function addQuestions(
-  nodes: ScopeNode[],
-  edges: Project["edges"],
-  result: AnalysisResponse,
-  request: string,
-  requestMessageId: string,
-  at: string,
-): void {
-  for (const term of result.vagueTerms) {
-    const question = questionNode(term, request, requestMessageId, at);
-    if (!question) continue;
-    if (nodes.some((node) => node.id === question.id)) continue;
-    nodes.push(question);
-    if (question.decisionKey) {
-      const decisionNodeId = nodeId("decision", question.decisionKey);
-      if (nodes.some((node) => node.id === decisionNodeId)) {
-        edges.push({
-          id: edgeId("blocks", question.id, decisionNodeId),
-          type: "blocks",
-          from: question.id,
-          to: decisionNodeId,
-          note: "Ambiguous wording",
-          createdAt: at,
-        });
-      }
-    }
-  }
 }
 
 export function buildProjectFromAnalysis(

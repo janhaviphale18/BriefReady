@@ -113,7 +113,7 @@ describe("legacy conversion", () => {
     expect(convertLegacyBrief(legacyBrief()).id).toBe(migratedProjectId("brief-1"));
   });
 
-  it("reads a persisted Round 2 library and ignores damaged input", () => {
+  it("reads a persisted legacy library and ignores damaged input", () => {
     const raw = JSON.stringify({ state: { briefs: [legacyBrief()] }, version: 0 });
     expect(parseLegacyLibrary(raw)?.state.briefs.length).toBe(1);
     expect(parseLegacyLibrary("{not json")).toBeNull();

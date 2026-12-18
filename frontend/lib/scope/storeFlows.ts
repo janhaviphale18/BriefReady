@@ -1,4 +1,6 @@
 import { simulateDecision } from "../api";
+import { saveProject } from "../storage/repository";
+import { sampleByKey, samples } from "../samples";
 import { analyseIntoProject, readReplyIntoProject } from "./flows";
 import type { ScopeStore } from "./storeTypes";
 import { buildSimulateContext, simulationScenario, simulationSourceLabel } from "./aiSimulate";
@@ -10,6 +12,36 @@ export interface FlowDeps {
   persistProject: () => Promise<void>;
 }
 
+export async function persistCurrentProject({
+  set,
+  get,
+}: Pick<FlowDeps, "set" | "get">): Promise<void> {
+  const project = get().project;
+  if (!project) return;
+  set({ saving: true });
+  try {
+    await saveProject(project);
+    set({ saving: false });
+  } catch {
+    set({ saving: false, error: "The project could not be saved to this browser." });
+  }
+}
+
+export async function runGuidedExample({
+  set,
+  get,
+}: Pick<FlowDeps, "set" | "get">): Promise<void> {
+  const sample = sampleByKey("bakery") ?? samples[0];
+  set({ draftRequest: sample?.text ?? "", error: "", notice: "" });
+  await get().analyse();
+  if (get().project) {
+    set({
+      notice:
+        "Guided example ready. Work left to right: Label, Graph, Simulate, Reply, Baseline, then Drift. Undo and redo stay available in the header.",
+    });
+  }
+}
+
 export async function runAnalyse({ set, get, persistProject }: FlowDeps): Promise<void> {
   const state = get();
   const text = state.draftRequest.trim();
@@ -18,7 +50,7 @@ export async function runAnalyse({ set, get, persistProject }: FlowDeps): Promis
     return;
   }
   if (text.length > 20000) {
-    set({ error: "Keep the request under 20000 characters. Split a longer thread into rounds." });
+    set({ error: "Keep the request under 20000 characters. Split a longer thread into shorter requests." });
     return;
   }
   set({ analysing: true, error: "", notice: "" });

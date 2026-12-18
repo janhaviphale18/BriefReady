@@ -42,7 +42,7 @@ export interface ScopeStore {
   openProject: (id: string) => Promise<void>;
   replaceProject: (project: Project) => void;
   newProject: () => void;
-  startJudgeTour: () => void;
+  startGuidedExample: () => void;
   approve: (id: string) => void;
   setStatus: (id: string, status: NodeStatus) => void;
   editNode: (id: string, patch: Partial<Pick<ScopeNode, "title" | "detail" | "origin">>) => void;
