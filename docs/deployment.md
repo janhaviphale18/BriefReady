@@ -1,110 +1,146 @@
-# Manual deployment
+# Manual deployment to Vercel
 
-BriefReady deploys as two Vercel projects from one GitHub repository. Nothing in this document has been executed against a Vercel account. No URL is claimed. Follow the steps and record the real URLs yourself.
+BriefReady is shaped for two Vercel projects from one repository: an Express API and a Next.js app that proxies `/api/*` to it. **No Vercel account, build, deployment or live URL has been verified from this repository.** This document records the intended manual steps; treat every deployment detail as untested until you perform it.
 
-## Before you start
+## Prerequisites
 
-- A GitHub account and an empty repository for this checkout.
-- A Vercel account connected to that GitHub account.
-- Node.js 24 locally.
-- A Gemini API key if you want live AI. The app still runs in rules mode without one.
+- A GitHub repository containing this checkout.
+- A Vercel account linked to that GitHub account.
+- Node.js 24.x locally, matching the `engines` field in the root, backend and frontend manifests.
+- Optional Gemini and/or Groq API keys. With no keys, or with `LLM_MODE=rules`, the app runs in deterministic rules mode.
+- No `backend/.env` committed. It is ignored; confirm with `git ls-files backend/.env` (it must print nothing).
 
-## 1. Push the repository
+## 1. Pre-flight checks
 
-From the repository root:
+Run from the repository root with Node 24:
 
-```powershell
-git status
-git add -A
-git commit -m "chore: prepare BriefReady for deployment"
-git remote add origin https://github.com/<your-account>/<your-repo>.git
-git push -u origin main
+```bash
+npm ci --prefix backend
+npm ci --prefix frontend
+npm run verify
+npm run test:contract
 ```
 
-Do not commit `backend/.env`. It is ignored. Check `git status` and `git ls-files backend/.env` before pushing; the second command must return nothing.
+`npm run verify` runs `typecheck`, `lint`, `check:comments`, `test` and `build` in that order. To run the browser journey locally against fresh servers in rules mode:
 
-## 2. Deploy the backend
+```bash
+CI=1 npm --prefix frontend run test:e2e
+```
+
+The Playwright config starts the backend on `http://localhost:8080` with `LLM_MODE=rules` and the frontend on `http://localhost:3000` with `BACKEND_URL=http://127.0.0.1:8080`. It does not exercise live AI providers.
+
+Check `git status` before pushing. The unrelated lockfiles and `frontend/next-env.d.ts` are not part of a deployment change unless you intend to commit them.
+
+## 2. Repository CI workflow
+
+`.github/workflows/ci.yml` runs on pushes and pull requests:
+
+1. Checks out the repository and sets up Node 24 with npm caching for both lockfiles.
+2. Runs `npm ci --prefix backend` and `npm ci --prefix frontend`.
+3. Runs `npm run typecheck`, `npm test` and `npm run build`.
+4. Installs Chromium with `npx playwright install --with-deps chromium` in `frontend`.
+5. Runs `npm run test:e2e`.
+
+The workflow does not run `lint`, `test:contract` or `check:comments`, and it does not deploy. Those checks are in the root `verify` and `test:contract` scripts for local or separate CI use.
+
+## 3. Backend Vercel project
 
 1. In Vercel, choose **Add New → Project** and import the repository.
 2. Set **Root Directory** to `backend`.
 3. Set **Framework Preset** to **Other**.
-4. Leave the build command as `npm run build`. The repository `backend/vercel.json` sets the function duration to 120 seconds and rewrites every path to `api/index`.
-5. Under **Settings → General → Node.js Version**, choose **24.x**.
-6. Add these environment variables for Production (and Preview if you use it):
+4. Use the build command `npm run build` (already in `backend/vercel.json`) and Node.js 24.x under project settings.
+5. Leave `backend/vercel.json` in place:
+   - `functions.api/index.js.maxDuration` is `120` seconds.
+   - `rewrites` sends `/(.*)` to `/api/index`.
+   - `backend/api/index.js` imports `../dist/env.js` then `../dist/app.js` and default-exports the Express app, so `npm run build` (`tsc`) must produce `dist/` before deployment.
+6. Add environment variables for Production (and Preview if you use it).
 
-| Name | Value |
-|---|---|
-| `GEMINI_API_KEY` | your key |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
-| `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` |
-| `GROQ_API_KEY` | optional key |
-| `GROQ_MODEL` | `openai/gpt-oss-20b` |
-| `AI_PRIMARY_PROVIDER` | `gemini` |
-| `AI_FALLBACK_PROVIDER` | `groq` or `none` |
-| `LLM_MODE` | `auto` |
-| `AI_TIMEOUT_MS` | `15000` |
-| `RATE_LIMIT_MAX` | `20` |
+| Variable | Suggested Production value | Notes |
+|---|---|---|
+| `NODE_ENV` | `production` | Any non-`test` value keeps the rate limiter active. |
+| `PORT` | unused on Vercel | Local default is `8080`. The serverless entry uses the platform request handler, not a long-lived listener. |
+| `GEMINI_API_KEY` | your Gemini key, or unset | Backend-only secret. Leave unset for rules mode or Groq-only. |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Primary Gemini model. |
+| `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | Second Gemini retry model when a single provider is configured. |
+| `GROQ_API_KEY` | your Groq key, or unset | Backend-only secret. Leave unset for rules mode or Gemini-only. |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` | Groq primary and single-provider retry model. |
+| `AI_PRIMARY_PROVIDER` | `gemini` | `gemini` or `groq`. |
+| `AI_FALLBACK_PROVIDER` | `groq` | `gemini`, `groq` or `none`. |
+| `LLM_MODE` | `auto` | `auto`, `gemini` or `rules`. Use `rules` to force offline rules regardless of keys. |
+| `AI_TIMEOUT_MS` | `15000` | Integer 5,000–60,000; per-provider attempt timeout. Example keeps retries inside the 120-second function limit. |
+| `RATE_LIMIT_MAX` | `20` | Integer 1–200; max `/api/analyze`, `/api/reply`, `/api/simulate` requests per client per 15-minute window. |
 
-7. Deploy. Copy the production URL, for example `https://briefready-api.vercel.app`.
-8. Open `https://<backend-url>/api/health`. It must return `ok: true` and the expected `mode`, `extraction` and provider fields.
-9. If Vercel asks for a login when you open that URL, turn off **Settings → Deployment Protection → Vercel Authentication** for the production deployment.
+7. Deploy and note the production backend origin, for example `https://<backend-project>.vercel.app` (placeholder only).
+8. Open `https://<backend-project>.vercel.app/api/health`. Expect JSON with `ok: true` and the configured mode/provider/model metadata. It must not expose secret values.
+9. If deployment protection intercepts API or browser requests, disable authentication protection for the production deployment in Vercel project settings.
 
-Keep `AI_TIMEOUT_MS=15000` so the three-attempt cap fits inside the 120-second function limit.
+Deployment-time model names and provider account access are not verified by this repository. A `/api/health` response reporting configured models does not prove a provider call will succeed.
 
-## 3. Deploy the frontend
+## 4. Frontend Vercel project
 
 1. In Vercel, choose **Add New → Project** and import the same repository again.
 2. Set **Root Directory** to `frontend`.
-3. Keep the **Next.js** framework preset.
-4. Under **Settings → General → Node.js Version**, choose **24.x**.
-5. Add this environment variable for Production (and Preview if you use it):
+3. Keep the **Next.js** framework preset and Node.js 24.x.
+4. Add this environment variable for Production (and Preview if used), before deploying:
 
-| Name | Value |
-|---|---|
-| `BACKEND_URL` | `https://<backend-url>` with no trailing slash |
+| Variable | Value | Notes |
+|---|---|---|
+| `BACKEND_URL` | `https://<backend-project>.vercel.app` | No trailing slash. Read by `frontend/next.config.ts`; `/api/:path*` rewrites to `${BACKEND_URL}/api/:path*`. Server-side only. |
 
-6. Deploy. Copy the frontend production URL.
-7. Turn off **Deployment Protection → Vercel Authentication** for the frontend production deployment as well.
-8. Open `https://<frontend-url>/api/health`. The Next.js rewrite must return the same JSON as the backend URL. If it does not, `BACKEND_URL` is wrong or the backend deployment is still building.
+5. Deploy and note the frontend production origin.
+6. Open `https://<frontend-project>.vercel.app/api/health`. The rewrite should return the same health JSON as the backend origin. If not, check `BACKEND_URL` and whether the backend deployment is ready.
+7. Old routes are permanent redirects declared in `frontend/next.config.ts`:
+   - `/scope` and `/scope/*` → `/workspace`
+   - `/briefs` and `/briefs/*` → `/projects`
 
-## 4. Verify in a private window
+## 5. Private-window verification checklist
 
-Use an incognito or private window so no local state hides a failure.
+Use a fresh private/incognito window so no local browser state hides a failure.
 
-- [ ] `/api/health` on the frontend returns `ok: true`.
-- [ ] The landing page loads and the main navigation shows Workspace, Scope and My briefs.
-- [ ] `/scope` shows the Paste stage and the seven-stage rail.
-- [ ] Paste the restaurant sample, check it, and confirm the result says either "AI extraction · Gemini" or "Sample request · rules engine" or "Rules engine · limited extraction". It must not claim AI when rules mode answered.
-- [ ] Approve Content supplier.
-- [ ] Open Graph and confirm the graph renders with nodes and relations.
-- [ ] Open Simulate and choose a plan. Confirm the notice says deliverables are proposed, not approved.
-- [ ] Read the demo reply from [benchmark.md](benchmark.md), accept one change, and confirm "Change accepted."
-- [ ] Freeze baseline v1 and confirm the Receipt tab shows the approval name and time.
-- [ ] Open Drift and confirm the drift summary loads.
-- [ ] Reload the page and confirm the project is still open.
-- [ ] Open Projects and confirm the project is listed.
-- [ ] Download the project file and confirm it parses as JSON.
-- [ ] Run the same quick pass on `/workspace` to confirm Round 2 still works.
-- [ ] Use a phone-width window and confirm the stage rail and buttons remain usable.
-- [ ] Check the browser console for errors and failed requests.
+- [ ] `https://<frontend-project>.vercel.app/api/health` returns `ok: true`.
+- [ ] `/` loads, shows the hero "Turn unclear requests into clear, controlled projects.", the "Create a project" and "See how it works" links, the six feature cards and the seven-stage strip.
+- [ ] The header has only **Workspace** and **Projects** navigation links.
+- [ ] `/workspace` opens on the Paste stage with the seven-stage rail (Paste, Label, Graph, Simulate, Reply, Baseline, Drift).
+- [ ] `/projects` shows the browser-saved project library (empty state or saved projects) with "Saved in this browser." context.
+- [ ] `/scope` redirects to `/workspace`; `/briefs` redirects to `/projects`.
+- [ ] On Paste, choose the Bakery guided example (or select the Bakery sample), set an approval name if desired, and click **Check the request**. In rules mode the notice must say it is a rules result, not an AI call; in AI mode it must show the actual engine returned by the API. A failure must keep the draft text.
+- [ ] On Label, check decision statuses, origins and quotes. Approve a stated item and try approving an unanswered open item (it should be refused until edited).
+- [ ] On Graph, confirm the graph renders, search and evidence mode work, and health issues are visible.
+- [ ] On Simulate, choose an open decision, compare Plan A/B, and select a plan. The notice must state that its deliverables are proposed, not approved. The source label must say `From templates` or `From AI (provider, model)` as appropriate.
+- [ ] On Reply, paste a client reply (for example a sentence moving the launch date), confirm changes are proposed with quotes and wait for a decision, accept one, and reject the rest. Accepting a manual exclusion should remain blocked.
+- [ ] On Baseline, freeze v1 and confirm the receipt shows the approver, time and note. Check the Receipt, Evidence, History and Export tabs.
+- [ ] On Drift, confirm drift compares against the latest baseline. Accept a client change while on Drift and confirm the next baseline is frozen, the previous version is kept and drift resets.
+- [ ] Reload the page and confirm the project persists in this browser. Open `/projects` and confirm it is listed.
+- [ ] Download the project JSON and a Markdown receipt; confirm the JSON parses and the receipt reads sensibly.
+- [ ] Test a phone-width viewport and check that the stage rail, forms and buttons remain usable.
+- [ ] Check browser dev tools for console errors and failed network requests.
 
-## 5. Limits to expect
+## 6. Operational behaviour and limits
 
-- Saved projects live in the browser's IndexedDB. Clearing site data removes them. Two different browsers do not share projects.
-- The backend is stateless. There is no account, database, payment or chat integration.
-- The free Vercel and AI provider tiers can change. Rate limits return a readable error and keep the user's text.
-- If both AI providers fail, the API returns `AI_UNAVAILABLE`. It does not substitute a rules result or a sample.
-- Migration from Round 2 runs once per browser. Migrated quotes stay `unverified` until re-checked.
+- **Stateless backend.** No database, accounts or server-side project storage. A serverless restart loses nothing because there is nothing server-side to lose.
+- **Browser-only storage.** Projects live in IndexedDB database `briefready` (tables `projects`, `meta`); workspace state persists under Zustand key `briefready-scope-v1`; legacy localStorage keys are preserved for migration. Clearing site data removes projects unless exported.
+- **Rate limiting is per process.** `express-rate-limit` uses an in-memory fixed 15-minute window. On serverless it is neither global across instances nor persistent across cold starts; `trust proxy` is `1`. The limiter is skipped only when `NODE_ENV === "test"`. Do not rely on it as the only abuse control for a public deployment.
+- **Body and timeout bounds.** JSON request bodies are capped at 32 KB. The browser POST client times out at 110 seconds and health checks at 10 seconds. In Vercel, the function `maxDuration` is 120 seconds; `AI_TIMEOUT_MS` defaults locally to 25,000 ms and the table above uses 15,000 ms. At most three model calls are made per `generateJson` call; `/api/simulate` can make two `generateJson` calls when semantic validation triggers a second try.
+- **Failures.** Analyze and reply return 503 `AI_UNAVAILABLE` when all eligible AI attempts fail; the browser keeps the draft. Simulate returns 200 with `source: "template"`, `plans: null` and a notice on rules mode, semantic failure or provider failure, so the template plans render. A 429 returns a readable message and keeps the draft.
+- **No auth.** The API has no user authentication. Anyone who can reach the backend can call analyze, reply and simulate up to platform and rate-limit controls. Add access controls appropriate to your deployment if it is public.
+- **Secrets.** Provider keys belong only in backend environment variables. Never expose them through `NEXT_PUBLIC_*` variables or commit `backend/.env`.
+- **Logging.** Backend logs carry provider/model/attempt metadata, timings, boolean flags and redacted error messages; request, reply and project text are not logged. Provider error messages are passed through secret redaction.
 
-## 6. Rollback
+## 7. Rollback
 
-1. In Vercel, open the project → **Deployments**.
-2. Find the last known-good deployment and choose **Promote to Production**.
-3. Repeat for the other project if both changed.
-4. Re-open `/api/health` and the two verification URLs.
+Vercel keeps earlier deployments.
 
-## 7. What is not verified
+1. Open the affected Vercel project → **Deployments**.
+2. Choose a known-good deployment and promote it to Production (instant rollback).
+3. If backend and frontend changed together, roll both back together so `/api` contracts match.
+4. Re-open `/api/health` and the main workspace route.
 
-- No deployment was performed by the build environment. No live URL exists in this repository.
-- Vercel's current UI labels, free-tier limits and model availability can differ from this document.
-- The backend function duration and the 15-second per-attempt timeout are configured but not measured on Vercel.
+There are no server-side database migrations to undo. Project data stays in each browser, and the export format carries `schemaVersion`; legacy localStorage blobs are left untouched by migration. If a future schema change is rolled back, export projects first in case older code cannot read newer project files.
+
+## 8. Not verified
+
+- No Vercel deployment, build, function invocation, function duration or protection setting has been exercised from this checkout. No URL is claimed.
+- No live Gemini or Groq request has been verified with real credentials; provider tests and route tests use mocked adapters.
+- No Lighthouse audit has been run. Playwright axe checks are limited to serious/critical scans on the homepage and the end of the guided bakery journey.
+- The original prompt and literal Issue IDs from an earlier request are unavailable in this workspace, so implementation cannot be traced to those IDs.
+- The pottery studio sample text in this repository is inferred; the original fixture wording is unavailable.

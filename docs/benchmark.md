@@ -1,186 +1,374 @@
-# Benchmark reference answers
+# Rules-mode reference outputs
 
-These are the reference answers for the required demo, captured from the deterministic rules engine. They are a reproducibility check, not an accuracy claim about AI extraction.
+These are reproducibility references captured from the running app in rules mode (`LLM_MODE=rules`) on 18 December 2026. They come from the backend rules engine and the frontend store flow; no AI provider was involved. They are not accuracy claims about AI extraction.
 
-Run the backend with `LLM_MODE=rules` so no model call is involved:
+To reproduce, start the backend with rules mode:
 
 ```powershell
 $env:LLM_MODE="rules"
-npm --prefix backend run dev
+npm run dev:backend
 ```
 
 ```bash
-LLM_MODE=rules npm --prefix backend run dev
+LLM_MODE=rules npm run dev:backend
 ```
 
-Then open <http://localhost:3000/scope> and paste the request below. Every value in this document was produced by the running rules engine on 16 December 2026. The engine is deliberately conservative and its limits are listed at the end.
+Start the frontend with `npm run dev:frontend` and open <http://localhost:3000/workspace>. Select a sample on Paste, or paste the exact sample text from [README.md](../README.md#built-in-samples).
 
-## 1. Demo request
+## 1. Built-in sample analysis (backend rules response)
 
-> I want a modern website for my restaurant. Customers should be able to book tables soon. We will provide the menu.
-
-### Expected extraction
-
-The rules response is `engine: "rules"`, `sample: true`, `saved: false`, with this notice:
+Every sample response below has `engine: "rules"`, `provider: "rules"`, `attempts: 0`, `saved: false`, `sample: true`, and this exact `notice`:
 
 > Sample request. Rule-based result only, not an AI call on your text. Configure an AI provider to analyse any request.
 
-The response now carries 21 atomic facts. `decisionKey` groups a fact under an area, while `key` is the specific decision. A quote always appears in the request; an empty quote means the fact was not mentioned.
+The frontend replaces the notice on Paste with:
 
-| # | Key | Decision key | Title | Status | Value | Quote |
-|---|---|---|---|---|---|---|
-| 1 | `booking` | booking | Booking flow | Unclear | A booking flow, enquiry or live slots | "Customers should be able to book tables soon." |
-| 2 | `launch` | launch | Launch date | Unclear | A launch date | "Customers should be able to book tables soon." |
-| 3 | `content` | content | Content supplier | Confirmed | Client supplies the menu | "We will provide the menu." |
-| 4 | `style` | style | Visual style | Unclear | A visual direction, still undecided | "I want a modern website for my restaurant." |
-| 5 | `onlinePayment` | payment | Online payment | Missing | Not decided | none |
-| 6 | `pages` | pages | Pages | Missing | Not decided | none |
-| 7 | `reviewDate` | reviewDate | Review date | Missing | Not decided | none |
-| 8 | `promotionDate` | promotionDate | Promotion date | Missing | Not decided | none |
-| 9 | `finishLine` | finishLine | Finish line | Missing | Not decided | none |
-| 10 | `writtenContent` | content | Written content | Missing | Not decided | none |
-| 11 | `privacy` | privacy | Privacy and legal pages | Missing | Not decided | none |
-| 12 | `placeholders` | placeholders | Placeholder content | Missing | Not decided | none |
-| 13 | `admin` | updates | Content admin | Missing | Not decided | none |
-| 14 | `updates` | updates | Updates after launch | Missing | Not decided | none |
-| 15 | `maintenance` | updates | Maintenance | Missing | Not decided | none |
-| 16 | `contact` | contact | Contact route | Missing | Not decided | none |
-| 17 | `notifications` | notifications | Notifications | Missing | Not decided | none |
-| 18 | `hosting` | hosting | Hosting | Missing | Not decided | none |
-| 19 | `domain` | hosting | Domain | Missing | Not decided | none |
-| 20 | `seo` | seo | Search visibility | Missing | Not decided | none |
-| 21 | `accounts` | accounts | User accounts | Missing | Not decided | none |
+> Sample request checked. This is a rules result, not an AI call on your text.
 
-Reasons shown by the engine:
+### Counts
 
-- Booking and launch: "“soon” leaves the outcome open."
-- Style: "“modern” leaves the outcome open."
-- Content: "A clear statement supports this."
-- Every Missing row: "Not mentioned in the request."
+| Sample | Requirements | Atomic facts | Vague terms | Fork cards |
+|---|---:|---:|---:|---:|
+| Restaurant | 12 | 22 | 2 | 10 |
+| Photographer | 10 | 21 | 1 | 7 |
+| Bakery | 11 | 22 | 0 | 8 |
+| Pottery studio | 12 | 25 | 0 | 8 |
 
-The response keeps the legacy 12-row `requirements` summary and 11 fork cards for the Round 2 surface, but `/scope` builds the graph from `facts` when that array is non-empty. Each fact becomes one decision node; matching quote offsets are re-verified in the browser. No template deliverables or acceptance tests are attached at extraction time.
+### Requirements by sample
+
+Each row is `decisionKey: status — value` (quote in the last column).
+
+**Restaurant**
+
+| Decision | Status | Value | Quote |
+|---|---|---|---|
+| booking | Unclear | A booking flow, enquiry or live slots | Customers should be able to book tables soon. |
+| payment | Missing | Not decided | |
+| pages | Missing | Not decided | |
+| launch | Unclear | A launch date | Customers should be able to book tables soon. |
+| finishLine | Missing | Not decided | |
+| content | Confirmed | Client supplies the menu | We will provide the menu. |
+| accounts | Missing | Not decided | |
+| notifications | Missing | Not decided | |
+| cancellation | Missing | Not decided | |
+| style | Confirmed | Modern visual direction | I want a modern website for my restaurant. |
+| hosting | Missing | Not decided | |
+| updates | Missing | Not decided | |
+
+**Photographer**
+
+| Decision | Status | Value | Quote |
+|---|---|---|---|
+| payment | Missing | Not decided | |
+| pages | Confirmed | Portfolio page | need a portfolio website. |
+| launch | Unclear | A launch date | I need it live before the wedding season. |
+| finishLine | Missing | Not decided | |
+| content | Confirmed | Client supplies the photos | I will send the photos. |
+| accounts | Missing | Not decided | |
+| notifications | Missing | Not decided | |
+| style | Confirmed | Creative visual direction | I want something creative that shows my weddings and portraits. |
+| hosting | Missing | Not decided | |
+| updates | Missing | Not decided | |
+
+**Bakery**
+
+| Decision | Status | Value | Quote |
+|---|---|---|---|
+| ordering | Confirmed | Online ordering | People should be able to order cakes online for collection. |
+| payment | Missing | Not decided | |
+| pages | Confirmed | About, Gallery pages | We also want a gallery and a page about us. |
+| launch | Confirmed | Launch in March | The site should launch in March. |
+| finishLine | Missing | Not decided | |
+| content | Missing | Not decided | |
+| accounts | Missing | Not decided | |
+| notifications | Missing | Not decided | |
+| style | Missing | Not decided | |
+| hosting | Missing | Not decided | |
+| updates | Missing | Not decided | |
+
+**Pottery studio**
+
+| Decision | Status | Value | Quote |
+|---|---|---|---|
+| booking | Confirmed | Online class booking | We want people to book classes online |
+| payment | Missing | Not decided | |
+| pages | Missing | Not decided | |
+| launch | Confirmed | Launch on 15 March | Launch is planned for 15 March. |
+| finishLine | Missing | Not decided | |
+| content | Confirmed | Client supplies the class descriptions | We will send photos of the studio and our class descriptions. |
+| accounts | Missing | Not decided | |
+| notifications | Missing | Not decided | |
+| cancellation | Missing | Not decided | |
+| style | Missing | Not decided | |
+| hosting | Confirmed | Client owns the domain | We already own the domain potterybarn.co.uk |
+| updates | Missing | Not decided | |
+
+> Fixture disclosure: the pottery studio time and hosting sentence ("Launch is planned for 15 March. We already own the domain potterybarn.co.uk and will host it ourselves.") is inferred in this repository. The original fixture wording from the earlier request was not supplied and cannot be checked against a source; the captured values above are for this repository's fixture text.
 
 ### Vague terms
 
-| Phrase | Decision | Explanation |
-|---|---|---|
-| soon | `launch` | No date. "Soon" could mean next week or next quarter. |
-| modern | `style` | A look, not a decision. Ask for a reference site you both agree on. |
+| Sample | Phrase | Decision | Explanation |
+|---|---|---|---|
+| Restaurant | soon | launch | No date. "Soon" could mean next week or next quarter. |
+| Restaurant | modern | style | A look, not a decision. Ask for a reference site you both agree on. |
+| Photographer | creative | style | An open visual brief. Ask for two references you both like. |
+| Bakery | — | — | none |
+| Pottery studio | — | — | none |
 
-### How Round 3 maps these labels
+### Fork card decision keys
 
-- Confirmed with a verified quote becomes `stated`.
-- Missing and Unclear become `open`; missing facts are marked with the `template` origin so they appear under template suggestions, not client scope.
-- Excluded becomes `excluded`.
-- Nothing is approved. Content stays `stated` until a person presses Approve.
-- Separate facts stay separate: for example `hosting` and `domain`, `contact` and `notifications`, and `admin` versus `updates` and `maintenance`.
+- Restaurant: `booking, payment, pages, launch, finishLine, accounts, notifications, cancellation, hosting, updates`
+- Photographer: `payment, launch, finishLine, accounts, notifications, hosting, updates`
+- Bakery: `payment, finishLine, content, accounts, notifications, style, hosting, updates`
+- Pottery studio: `payment, pages, finishLine, accounts, notifications, cancellation, style, updates`
 
-## 2. Demo reply
+### Atomic facts
+
+Restaurant (22 facts):
+
+| Key | Decision group | Title | Status | Value | Quote |
+|---|---|---|---|---|---|
+| style | style | Visual style | Confirmed | Modern visual direction | I want a modern website for my restaurant. |
+| designDetails | style | Design details | Unclear | Design details, still undecided | I want a modern website for my restaurant. |
+| booking | booking | Booking flow | Unclear | A booking flow, enquiry or live slots | Customers should be able to book tables soon. |
+| launch | launch | Launch date | Unclear | A launch date | Customers should be able to book tables soon. |
+| content | content | Content supplier | Confirmed | Client supplies the menu | We will provide the menu. |
+| onlinePayment | payment | Online payment | Missing | Not decided | |
+| pages | pages | Pages | Missing | Not decided | |
+| reviewDate | reviewDate | Review date | Missing | Not decided | |
+| promotionDate | promotionDate | Promotion date | Missing | Not decided | |
+| finishLine | finishLine | Finish line | Missing | Not decided | |
+| writtenContent | content | Written content | Missing | Not decided | |
+| privacy | privacy | Privacy and legal pages | Missing | Not decided | |
+| placeholders | placeholders | Placeholder content | Missing | Not decided | |
+| admin | updates | Content admin | Missing | Not decided | |
+| updates | updates | Updates after launch | Missing | Not decided | |
+| maintenance | updates | Maintenance | Missing | Not decided | |
+| contact | contact | Contact route | Missing | Not decided | |
+| notifications | notifications | Notifications | Missing | Not decided | |
+| hosting | hosting | Hosting | Missing | Not decided | |
+| domain | hosting | Domain | Missing | Not decided | |
+| seo | seo | Search visibility | Missing | Not decided | |
+| accounts | accounts | User accounts | Missing | Not decided | |
+
+Non-missing facts in the other samples (all remaining facts are `Missing`, value `Not decided`, empty quote):
+
+**Photographer** (5 non-missing, 16 missing = 21)
+
+| Key | Group | Title | Status | Value | Quote |
+|---|---|---|---|---|---|
+| pages | pages | Pages | Confirmed | Portfolio page | need a portfolio website. |
+| style | style | Visual style | Confirmed | Creative visual direction | I want something creative that shows my weddings and portraits. |
+| designDetails | style | Design details | Unclear | Design details, still undecided | I want something creative that shows my weddings and portraits. |
+| content | content | Content supplier | Confirmed | Client supplies the photos | I will send the photos. |
+| launch | launch | Launch date | Unclear | A launch date | I need it live before the wedding season. |
+
+**Bakery** (4 non-missing, 18 missing = 22)
+
+| Key | Group | Title | Status | Value | Quote |
+|---|---|---|---|---|---|
+| ordering | ordering | Ordering flow | Confirmed | Online ordering | People should be able to order cakes online for collection. |
+| delivery | ordering | Delivery or collection | Confirmed | Collection only | People should be able to order cakes online for collection. |
+| pages | pages | Pages | Confirmed | About, Gallery pages | We also want a gallery and a page about us. |
+| launch | launch | Launch date | Confirmed | Launch in March (normalised: March) | The site should launch in March. |
+
+**Pottery studio** (9 non-missing, 16 missing = 25)
+
+| Key | Group | Title | Status | Value | Quote |
+|---|---|---|---|---|---|
+| booking | booking | Booking flow | Confirmed | Online class booking | We want people to book classes online |
+| bookingMethod | booking | Booking method | Unclear | Booking method, still undecided | We want people to book classes online |
+| classSchedule | booking | Workshop timetable | Confirmed | Workshop timetable | see our workshop timetable. |
+| classDescriptions | content | Class descriptions | Confirmed | Client supplies the class descriptions | We will send photos of the studio and our class descriptions. |
+| content | content | Content supplier | Confirmed | Client supplies the photos | We will send photos of the studio and our class descriptions. |
+| shop | ordering | Online shop | Unclear | Online shop not decided | We are not sure whether we want a shop yet. |
+| launch | launch | Launch date | Confirmed | Launch on 15 March (normalised: 15 March) | Launch is planned for 15 March. |
+| domain | hosting | Domain | Confirmed | Client owns the domain | We already own the domain potterybarn.co.uk |
+| hosting | hosting | Hosting | Confirmed | Hosting handled by the client | will host it ourselves. |
+
+## 2. Canonical restaurant workspace flow (rules mode)
+
+Captured from the frontend store flow on the restaurant sample with approval name "Asha Rao". Timestamps and project IDs vary per run; counts, statuses, notices and labels below are fixed.
+
+### Analyse
+
+- Stage moves to `label`.
+- Frontend notice: `Sample request checked. This is a rules result, not an AI call on your text.`
+- Engine: `rules`; `sampleKey: "sample"`.
+- Graph: **24 nodes** (22 atomic fact nodes + 2 vague-term question nodes "soon" and "modern"), **2 edges** (blocking relations from those questions to launch and style), **1 admission** (analysis).
+
+### Demo reply
+
+Reply text:
 
 > Customers must choose a time slot. We don't need online payment. Launch by 20 January. The design might be simple.
 
-### Expected proposals
+Frontend result: notice `5 changes waiting for your decision.`, **5 pending proposals**, **12 open items**:
 
-The rules response is `engine: "rules"` and contains exactly four proposals, in this order:
+| # | Title | Display type | Before | After | Quote | Note |
+|---|---|---|---|---|---|---|
+| 1 | Booking flow | modification | Open: A booking flow, enquiry or live slots | Stated: Customers choose a live time slot | Customers must choose a time slot. | |
+| 2 | Booking method | modification | Open: A booking flow, enquiry or live slots | Stated: Live time slots | Customers must choose a time slot. | |
+| 3 | Online payment | removal | Open: Not decided | Excluded: No online payment | We don't need online payment. | |
+| 4 | Launch date | modification | Open: A launch date | Stated: Launch by 20 January | Launch by 20 January. | |
+| 5 | Visual style | modification | Stated: Modern visual direction | Open: A visual direction, still undecided | The design might be simple. | Hedge note |
 
-| Decision | Before | After | Quote | Reason |
-|---|---|---|---|---|
-| Booking flow | Unclear: A booking flow, enquiry or live slots | Confirmed: Customers choose a live time slot | "Customers must choose a time slot." | The client's reply states this directly. |
-| Online payment | Missing: Not decided | Excluded: No online payment | "We don't need online payment." | The reply explicitly rules this out. |
-| Launch date | Unclear: A launch date | Confirmed: Launch by 20 January | "Launch by 20 January." | The client's reply states this directly. |
-| Visual style | Unclear: A visual direction, still undecided | Unclear: A visual direction, still undecided | "The design might be simple." | The reply is hedged or incomplete. |
+Exact visual-style warning on card and API: `Hedged or incomplete wording keeps this open. Ask a follow-up question.` Follow-up: `Can you share a website whose look you like, and what you like about it?`
 
-The response also returns `scopeChanges` for the atomic fact keys and `openItems` for facts that remain missing, deferred or in conflict with an exclusion. The frontend prefers `scopeChanges` and falls back to the legacy `proposals` list.
+Backend `scopeChanges` raw kinds for the same reply are: booking `modification`, bookingMethod `modification`, onlinePayment `addition` (status Missing → Excluded), launch `modification` (`normalised: "20 January"`), style `modification`; all have `conflict: false` and empty `support` warnings except style's hedge warning. The frontend proposal card classifies online payment as `removal` because its proposed status is Excluded.
 
-The style proposal also carries the warning "Hedged or incomplete wording keeps this open. Ask a follow-up question." and the follow-up "Can you share a website whose look you like, and what you like about it?".
+### Verdicts and approvals
 
-### Expected verdicts
+Accept booking, booking method, online payment and launch; reject visual style. After all verdicts the pending count is 0. Then approve **Booking flow** and **Launch date** in Label.
 
-Accept booking, payment and launch. Reject style. In Round 3 the accepted decisions become `stated` or `excluded`; they are not automatically approved. Review them in Label or Graph and press Approve on booking and launch. Payment is `excluded`, so it does not need approval.
+Recorded statuses after verdicts and approvals:
 
-After those verdicts the fact graph shows:
-
-| Decision | Graph status |
+| Decision | Status |
 |---|---|
-| Booking flow | Approved |
-| Launch date | Approved |
-| Online payment | Excluded |
-| Content supplier | Stated (approve it as well if you want a second agreed item) |
-| Visual style | Open |
-| The remaining atomic facts | Open or template-suggested |
+| Booking flow | approved |
+| Booking method | stated |
+| Online payment | excluded |
+| Launch date | approved |
+| Visual style | stated |
+| Content supplier | stated |
 
-Approving an open decision is blocked until its wording is edited, so the vague booking value cannot become agreed scope by accident. A fact that is still missing stays out of every normal simulator selector and appears only under "Suggested questions — not yet requested by client", where it can be dismissed.
+Graph after approvals: **31 nodes, 10 edges**.
 
-## 3. Baseline v1
+### Baseline v1
 
-Freeze with any note, for example "Agreed after the second call".
+Freeze with note "Agreed after the second call":
 
-Expected result:
+- Notice: `Baseline v1 frozen by Asha Rao.`
+- Version `1`, parent `null`, approval `{ approvedBy: "Asha Rao", approvedAt: <timestamp>, note: "Agreed after the second call" }`.
+- Changelog: `["First baseline."]`.
+- Snapshot: 31 nodes, 10 edges.
+- Admission: kind `baseline`, title `Baseline v1 frozen`, detail `31 nodes, 10 relations. Approved by Asha Rao.`, quote `null`, actor `Asha Rao`.
 
-- Version 1, parent version `null`.
-- Approval record: the local display name (default "This browser") and the freeze time.
-- Changelog: `First baseline.`
-- Audit entry: "Baseline v1 frozen" with the node and relation counts.
-- The Receipt tab separates agreed scope, open decisions, excluded scope, client statements, approved deliverables, proposed deliverables, approved acceptance tests, inferred items, template suggestions, evidence, approval, approval history and drift. Only approved decisions are listed as agreed scope; stated client facts are shown under their own heading.
-- The receipt labels the run honestly: "Sample request. Rule-based result, not an AI call on the client text." The preview and the exported Markdown use the same sections.
+### Drift reply
 
-## 4. Drift after the baseline
+Reply: `We now want online payment too.`
 
-Paste this second message after freezing v1:
+- Notice: `1 change waiting for your decision.`
+- API proposals: 1 proposal titled Online payment, `before` Excluded / `No online payment`, `after` Confirmed / `Online payment`, quote `We now want online payment too.`
+- Frontend card: type `contradiction`, before `Excluded: No online payment`, after `Stated: Online payment`, `proposedStatus: "conflicted"`, note `This conflicts with the confirmed value “No online payment”. Nothing is overwritten until you approve.`
+- 12 open items remain: `designDetails` (Design details), `pages` (Pages), `reviewDate` (Review date), `promotionDate` (Promotion date), `finishLine` (Finish line), `writtenContent` (Written content), `privacy` (Privacy and legal pages), `placeholders` (Placeholder content), `admin` (Content admin), `updates` (Updates after launch), `maintenance` (Maintenance), `contact` (Contact route). Each has kind `open`, status `Unclear`, and reason `Extracted as an atomic scope fact.`; only `designDetails` carries the quote `I want a modern website for my restaurant.` (the others have empty quotes).
+- Drift count before accepting: 0 (the live graph matched baseline v1).
 
-> We now want online payment too. Launch stays on 20 January.
+### Accept the payment change while on Drift
 
-Expected proposals:
+- Notice: `Change accepted. Baseline v2 frozen; v1 kept.`
+- Baselines: 2; latest version 2; parent version 1.
+- v2 changelog (9 items, in order):
 
-| Decision | Before | After | Quote |
-|---|---|---|---|
-| Online payment | Excluded: No online payment | Confirmed: Online payment | "We now want online payment too." |
-| Launch date | Approved: Launch by 20 January | Confirmed: Launch by 20 January | "Launch stays on 20 January." |
+  1. `Online payment: excluded to conflicted`
+  2. `Reworded Online payment`
+  3. `Added Payment step`
+  4. `Added Payment provider connection`
+  5. `Added A test payment succeeds in the agreed method.`
+  6. `Relation produces added` (×2 total)
+  7. `Relation requires_test added` (×2 total)
 
-Accept only the online payment proposal. The Drift stage then reports **9 changes** since baseline v1:
+  The full list has 9 entries: items 1–5 plus two `Relation produces added` and two `Relation requires_test added`.
+- Drift after accept: 0 (new latest baseline is v2).
+- Online payment node: status `conflicted`, detail `Online payment`.
+- Pending proposals: none.
+- Graph: **34 nodes, 14 edges**.
 
-- status: Online payment (excluded to stated)
-- wording: Online payment (No online payment to Online payment)
-- added: Payment step, Payment provider connection, and the payment acceptance test (3 items)
-- relation: two `produces` and two `requires_test` relations (4 items)
+### Receipt
 
-The panel shows all 9 items. Accepting the launch proposal as well would add a status change from approved to stated and require approval again. The added deliverables are the online-payment variant, not the offline-payment variant, because the accepted outcome is "Online payment".
+Receipt header from the captured run (project ID and timestamps vary):
 
-## 5. Guard rails to check by hand
+```text
+# Scope receipt: I want a modern website for my restaurant. Customers shou...
 
-| Input | Expected result |
-|---|---|
-| "Yes, that works." as the reply | No proposals. Notice: "A bare yes changes nothing. Ask the client to state which outcome they agree to." |
-| A reply that reopens something you manually excluded | No proposal. The open items panel reports an exclusion conflict, and nothing is reopened until you decide. |
-| A reply that reopens an exclusion the client stated | A change is proposed with a conflict warning, and accepting it is your decision. |
-| A reply that defers a decision ("We will decide the booking flow later") | The change is classified as a deferral with its exact quote. Accepting sets the decision to deferred instead of agreed. |
-| Clarify on a pending change | Recorded as `clarification_requested` with an audit entry. The graph does not change. |
-| Edit then accept a pending change | The edited value is applied, the proposal is marked `edited`, and the reply quote stays on the record. |
-| Accept a change while watching drift | The next baseline version is frozen; the earlier version stays readable and is recorded as its parent. |
-| A request under 20 characters | Blocked before the call: "Add at least 20 characters so there is something to check." |
-| A request over 20,000 characters | Blocked before the call: "Keep the request under 20000 characters. Split a longer thread into rounds." |
-| An internal payroll system request | Accepted and analysed as website scope only. The UI states that internal business systems are not modelled. |
-| Approve an open decision without editing it | Blocked: "Record the agreed answer before approving this decision." |
-| Accept a change to an approved decision | Card warns "Changes agreed scope" and the action reads "Accept and re-approve". |
-| Reload the page | The project, stage, draft text and display name are restored from IndexedDB. |
-| Freeze without any approved item | Blocked: "Approve at least one decision before freezing a baseline." |
+Sample request. Rule-based result, not an AI call on the client text.
+Project ID: project_c19b452822c4724f
+Updated: 2026-12-18T03:54:30.725Z
+```
 
-For the payroll example the rules engine returns 10 Missing decisions, no vague terms and 10 fork cards. The UI notice is the product behaviour under test; the exact rules result is not a useful benchmark because the request is outside the website domain.
+Receipt section order (always present, `_None._` when empty):
 
-## 6. Rules-mode limits
+`## Agreed scope`, `## Open decisions`, `## Excluded`, `## Stated by the client, not approved`, `## Client statements`, `## Deliverables, approved only`, `## Deliverables still proposed`, `## Acceptance tests, approved only`, `## Inferred, awaiting your decision`, `## Template suggestions, not client requests`, `## Evidence ledger`, `## Approval`, `## Approval history`, `## Drift since baseline`.
 
-Rules mode is a deterministic fallback, not AI parity. Known behaviour:
+In the captured v2 receipt:
 
-- It uses keyword and sentence matching. A phrase can trigger the wrong decision. For example, "Quick update: launch moves to 15 March" also proposes an Updates-after-launch change.
-- It can keep a clear answer open when the sentence looks hedged, and it can miss an answer that is split across several sentences.
-- It returns template fork cards, not request-specific reasoning.
-- It never reads attachments and never models internal business systems.
-- It does not choose between the two plans. The user chooses.
+- Agreed scope contained only **Booking flow** (approved) and **Launch date** (approved).
+- Open decisions listed 18 items including Online payment (conflicted) and the open/missing atomic facts (template-origin suggestions are excluded from the open decisions list and appear under Template suggestions instead).
+- Excluded was `_None._` in the final state because Online payment had become conflicted.
+- Stated by the client, not approved listed **Visual style** (stated), **Content supplier** (stated) and **Booking method** (stated).
+- Template suggestions, not client requests listed the 11 template-origin missing decision items (Pages, Review date, Promotion date, Finish line, Written content, Privacy and legal pages, Placeholder content, Content admin, Updates after launch, Maintenance, Contact route).
+- Approval read `- Version 2 frozen <timestamp> by Asha Rao.`
+- Rules-engine label for a non-sample project: `Rules-engine result. Limited extraction, not AI parity.`
 
-The UI labels every rules result "Rules engine · limited extraction" or "Sample request · rules engine". It never presents a rules result as an AI call.
+## 3. Reply reconciliation cases (backend rules API)
 
-## 7. Not benchmarked
+All cases use `engine: "rules"`, `provider: "rules"`, `attempts: 0`, `saved: false`. Timestamps omitted.
 
-- AI extraction accuracy. No held-back labelled set has been scored, so no precision or recall number is claimed.
-- Gemini or Groq response quality on these exact prompts. A live run can differ from rules mode and between model versions.
-- Deployment behaviour. Vercel deployment is manual and unverified; see [deployment.md](deployment.md).
+### Bakery launch moved to April
+
+Context: current launch fact `Confirmed`, value `Launch in March`, quote `The site should launch in March.`  
+Reply: `The site should launch in April.`
+
+- Proposal: title `Launch date`, before Confirmed / `Launch in March`, after Confirmed / `Launch in April`, quote `The site should launch in April.`, warnings `[]`, conflict `false`, followUp `null`.
+- Scope change: `key: "launch"`, `decisionKey: "launch"`, kind `modification`, before `{ status: "Confirmed", value: "Launch in March", quote: "" }`, after `{ status: "Confirmed", value: "Launch in April" }`, quote `The site should launch in April.`, warnings `[]`, conflict `false`, `refinement: true`, `normalised: "April"`.
+- Returned fact: key `launch`, Confirmed, `Launch in April`, `normalised: "April"`, quote `The site should launch in April.`
+- API `notice`: empty string.
+
+### Pottery studio confirms the uncertain shop
+
+Reply: `We do want a shop for a few small pieces.`  
+With the proper prior context (`shop` Unclear / `Online shop not decided`, and `ordering` Missing; covered by `backend/tests/replyReconcile.test.ts`):
+
+- One scope change only: `key: "shop"`, title `Online shop`, kind `modification`, before status `Unclear`, after Confirmed / `Online shop`, support `supported`; no `ordering` change.
+- In the workspace E2E flow the accepted card shows heading `Online shop — Stated` and Label then shows the node as Stated / `Online shop`.
+- Note: an isolated raw API call that omitted the prior shop/ordering fact context produced `key: "shop"`, kind `addition`, before Missing / `Not decided`. That is why the prior scope context matters; the canonical reconciliation with context is `modification` against `shop`, not `ordering`.
+
+### Pottery studio repeats the launch date
+
+Reply: `Launch by 15 March.`  
+Context: launch fact Confirmed, `Launch on 15 March`, normalised `15 March`, quote `Launch is planned for 15 March.`
+
+- `proposals: []`, `scopeChanges: []`, `openItems: []`, `facts: 1`.
+- Returned fact: key `launch`, Confirmed, value `Launch by 15 March`, `normalised: "15 March"`, quote `Launch by 15 March.`
+- Notice: `No scope change. The reply repeats what is already agreed or adds nothing new.`
+
+### Pottery studio moves the launch date
+
+Reply: `Launch by 20 March.`
+
+- Scope change: `key: "launch"`, kind `modification`, before Confirmed / `Launch on 15 March`, after Confirmed / `Launch by 20 March`, quote `Launch by 20 March.`, warnings `[]`, conflict `false`, `refinement: true`, `normalised: "20 March"`.
+- Returned fact: key `launch`, Confirmed, `Launch by 20 March`, `normalised: "20 March"`.
+
+### Bare affirmation
+
+Reply: `Yes, that works.` (matched by `isBareAffirmation`; also covers "Yes", "yes, that works" and similar)
+
+- HTTP 200 in every mode, `attempts: 0`, empty `proposals`, `facts`, `scopeChanges`, `openItems`.
+- Notice: `A bare yes changes nothing. Ask the client to state which outcome they agree to.`
+
+### Deferral
+
+Reply: `We will decide the booking flow later.`  
+Context: no current facts (typical rules test input).
+
+- Proposal: title `Booking flow`, before Unclear / `A booking flow, enquiry or live slots`, after Unclear / `Booking flow deferred`, quote `We will decide the booking flow later.`, warnings `["Hedged or incomplete wording keeps this open. Ask a follow-up question."]`, conflict `false`, followUp `Should customers send an enquiry, or pick a live available time slot?`
+- Scope change: `key: "booking"`, kind `deferral`, before Unclear / `A booking flow, enquiry or live slots`, after Deferred / `Booking flow deferred`, quote `We will decide the booking flow later.`, warnings `["This is deferred. It stays open instead of being settled."]`, conflict `false`.
+- Open item: `key: "booking"`, kind `deferred`, status `Deferred`, quote `We will decide the booking flow later.`, reason `This decision is deferred. Keep it open until the client gives a date or outcome.`
+- Returned fact: key `booking`, Deferred, `Booking flow deferred`.
+
+### Exclusion conflict (unit-tested behaviour)
+
+Test input: reply `We need online ordering and online payment.`, no requirements, context facts `[{ key: "ordering", status: "Excluded", value: "No online ordering" }]`, context exclusions `[{ key: "ordering", title: "Ordering flow" }]`.
+
+- `scopeChanges` contains only `onlinePayment` (the excluded `ordering` topic is blocked).
+- `openItems[0]` matches `{ key: "ordering", kind: "exclusion_conflict" }`.
+
+Related unit case: reply `We'll take an online deposit.` against fact `onlinePayment` Excluded / `No online payment` / quote `We don't need online payment.` yields one scope change: `key: "onlinePayment"`, kind `contradiction`, `conflict: true`, `previousQuote: "We don't need online payment."`, `support: "supported"`.
+
+## 4. Built-in sample limits and unverified areas
+
+- Rules mode is a deterministic keyword/sentence fallback, not AI parity. Counts differ across samples because the extraction is pattern-based. It can misclassify a topic when words overlap and it never reads attachments.
+- The four samples are static data duplicated intentionally in backend and frontend (same text, different display order). Production logic does not require a fixture match; any 20–20,000 character request goes through the engine, and in AI mode even the sample text is sent to the provider rather than short-circuited.
+- The pottery studio fixture wording is inferred in this repository; the original wording was not supplied.
+- AI/provider extraction on these requests has **not** been run against live Gemini or Groq credentials. Provider behaviour was verified only with mocked adapters in unit/route tests. See [ai-disclosure.md](ai-disclosure.md) and [progress.md](progress.md).
+- Deployment, live URL behaviour and Lighthouse results are not verified. See [deployment.md](deployment.md).

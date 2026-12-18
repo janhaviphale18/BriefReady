@@ -1,167 +1,131 @@
-# BriefReady submission
+# BriefReady product summary and verification record
 
-## Snapshot
+## Product summary
 
-BriefReady is a scope-receipt tool for freelance web work. A client's message becomes labelled decisions, an evidence-backed project graph, two parallel builds for one open decision, and a receipt that separates agreed scope from open decisions. After the receipt is frozen, later client replies are checked against it and reported as drift.
+BriefReady turns an unclear client request into a controlled freelance website project. A freelancer pastes the request, checks every decision and quote, explores a dependency graph, compares two parallel builds for one open decision, reconciles client replies before changing scope, freezes immutable baselines with a receipt, and tracks drift after a baseline.
 
-- Frontend: Next.js 16, React 19, TypeScript, Tailwind CSS 4, React Flow, Radix UI, Motion, Zustand.
-- Backend: Express 5, Zod, `@google/genai`, helmet, rate limiting.
-- Storage: IndexedDB through Dexie. No account and no database server.
-- Language: English only.
-- Surfaces: `/workspace` is the Round 2 brief workflow. `/scope` is the Round 3 Scope Reality Engine. The Round 2 workflow still works.
+The repository implements one workspace and one project library:
 
-## The problem
-
-A request is not a brief. “We need a booking page” can mean an enquiry form or a live availability engine. “Soon” is not a date. “Modern” is not a visual direction. The expensive mistakes happen after the build has already chosen an interpretation, and they are hardest to prove once the receipt is signed.
-
-BriefReady makes the interpretation visible while it is still free to change, then keeps the agreed version under watch after it is frozen.
-
-## Round 3: Scope Reality Engine
-
-Seven stages on `/scope`:
-
-| Stage | What it does |
+| Route | Purpose |
 |---|---|
-| Paste | Paste the request or a long email thread. Optional local display name, default “This browser”. Three built-in samples. |
-| Label | Every decision shows status, origin, evidence and quote. Approve, exclude or edit. An open decision cannot be approved until its wording is replaced with the agreed answer. |
-| Graph | React Flow map of decisions, deliverables, acceptance tests, assumptions and questions. Node inspector, graph health, dependency cycles and unsupported-approval checks. |
-| Simulate | Pick one open decision and compare Plan A and Plan B. Gemini proposes two plans with deliverables, dependencies, new decisions, questions, risks and acceptance tests; Groq is the fallback. Code validates that the plans differ in one decision, keep agreed and excluded scope intact, link every deliverable, keep shared deliverables identical and never include hours, prices or dates. A failed answer falls back to the labelled template plans. Counts and the diff are computed by code. |
-| Reply | Paste the client reply. Each proposal quotes the reply and waits for accept, reject, clarify, defer or edit. A change to already-agreed scope warns that the decision must be approved again. |
-| Baseline | Freeze a version with a note, the local name and the time. Tabs: Receipt, Evidence, History, Export. A frozen baseline is never edited; later work makes a new version. |
-| Drift | Compare the live graph with the latest baseline. Status, wording, evidence, added, removed and relation changes are listed with counts. Each client change is classified as an addition, removal, modification, contradiction or deferral with its exact quote, and each can be accepted, rejected, clarified, deferred or edited. Accepting after a freeze creates the next version and keeps the old one. |
+| `/` | Product homepage with hero, calls to action, seven-stage strip, six feature cards and guided example link. |
+| `/workspace` | Single seven-stage project workspace: Paste, Label, Graph, Simulate, Reply, Baseline, Drift. Supports `?sample=<key>` pre-fill. |
+| `/projects` | Browser-saved project library: create, open, rename (up to 120 characters) and delete. |
 
-The Scope DNA is a project graph with messages, nodes, edges, baselines, change proposals, scenarios and an admission ledger. Each node carries a status, an origin, optional evidence with offsets and a bounded history. IDs are content-addressed with FNV-1a 64.
+Permanent redirects map `/scope` and `/scope/*` to `/workspace`, and `/briefs` and `/briefs/*` to `/projects`. Header navigation contains only **Workspace** and **Projects**.
 
-### Status model
+### Seven stages
 
-| Round 2 | Round 3 | Meaning |
-|---|---|---|
-| Confirmed | `stated` | The client said it and the quote is verified. A person must still approve it. |
-| Unclear | `open` | Mentioned, but open to more than one meaning. |
-| Missing | `open` | Not mentioned, but needed to define the work. |
-| Excluded | `excluded` | The client explicitly ruled it out. |
+| Stage | Implemented behaviour |
+|---|---|
+| Paste | Accepts 20–20,000 characters, four built-in sample requests, a guided bakery example and an approval name stored locally. Draft text is kept on API/proxy failure. |
+| Label | Shows each decision with status, origin, evidence and quote. Approve, exclude, defer, reopen; open unanswered decisions cannot be approved until edited. Manual exclusions are tracked separately. |
+| Graph | React Flow canvas with node inspector, health panel, search, status filters, evidence mode (verified quotes only), focus and graph relations. |
+| Simulate | Sends the selected open decision plus compact agreed, excluded and related references. Displays AI or template plans with a code-computed diff; choosing a plan proposes deliverables without approving them. |
+| Reply | Proposes atomic scope changes with before/after values and quotes. Accept, edit accept, reject, defer or request clarification; manual exclusions are not reopened by a client change. |
+| Baseline | Freezes an immutable snapshot of messages, nodes and edges with version, parent, approval record and changelog. Receipt, Evidence, History and Export tabs. |
+| Drift | Compares the live graph with the latest baseline. Accepting a client change while on Drift freezes the next baseline, keeps older versions and resets drift. |
 
-Approved, proposed, deferred and conflicted are extra graph states. Every approval records the local display name, a timestamp and a node history entry.
+The 13-decision catalogue and 34 atomic fact definitions live in the backend domain layer; the frontend holds the static decision template library (`frontend/lib/scope/templates.ts`, 603 lines) plus schemas, graph construction, store and flows. Every non-template source/test file stays under 250 lines (largest non-template file: `backend/tests/validators.test.ts`, 245 lines; largest non-template application file: `frontend/lib/scope/store.ts`, 244 lines).
 
-## The required demo
+## AI, rules and user control
 
-Request:
+AI is a proposal engine for three calls: request analysis, reply reading and parallel-build simulation. Gemini is the primary provider and Groq the fallback adapter. Rules mode (`LLM_MODE=rules`, or the default `auto` with no provider keys) is a deterministic offline fallback and is labelled as limited extraction, not AI parity. The frontend computes counts, diffs, graph health and baseline drift in code; simulation plans are semantically validated by backend code.
 
-> I want a modern website for my restaurant. Customers should be able to book tables soon. We will provide the menu.
+- **Contracts.** `POST /api/analyze` returns `requirements`, atomic `facts`, `vagueTerms`, forks, `sample`, `engine`, `provider`, `attempts` and a notice. `POST /api/reply` returns legacy `proposals` plus atomic `facts`, `scopeChanges`, `openItems` and a notice; a bare affirmation returns 200 with no changes and no provider call. `POST /api/simulate` returns either `source: "ai"` with validated plans or HTTP 200 `source: "template"` with `plans: null` and a notice. `GET /api/health` reports mode/capability/provider metadata without secrets.
+- **Validation.** Quotes are located in source text: exact trimmed substring first, then whitespace-collapsed matching mapped back to the original span. Hedge/negation rules prevent weak or negated wording from confirming scope. Exclusions require negative/exclusion wording, deferrals require deferral wording, and conflicting client changes remain proposed with warnings until a person decides.
+- **Reconciliation.** `scopeChanges` use addition, removal, modification, contradiction and deferral kinds. Repeated normalised dates are suppressed; a moved date is a refinement with no conflict. The separate `shop` fact is reconciled instead of collapsing all `ordering` topics. A change targeting a manual exclusion is filtered in the frontend and surfaces as an exclusion conflict; `applyProposal` returns `<title> was excluded by you. Reopen it in the graph before applying a client change.`
+- **Provider policy.** Both providers configured and distinct: one planned step each. Single provider (or fallback same/none): primary model then fallback model deduplicated by `provider:model`. Each attempt has an abort timeout (`AI_TIMEOUT_MS`, default 25,000 ms). Retryable statuses/network/timeout/empty-response/invalid-JSON/schema failures use bounded exponential backoff with jitter and capped `Retry-After`; non-retryable failures abandon that provider. The last plan step gets one structured-output retry for Groq `json_validate_failed` / `json_schema_validation_failed`. `generateJson` makes at most three model attempts; `/api/simulate` can call it twice, adding a second call only after semantic validation errors.
+- **Simulation validation.** Code rejects identical plan titles, differing dependencies or new decisions, no unique deliverable, conflicting links for shared deliverables, prices/durations/dates/weekdays/months, links outside the decision/agreed/related references, reintroduced excluded items and re-proposed agreed items. Template fallback labels and notices are separate for rules mode, semantic failure and provider failure.
+- **Privacy and limits.** Backend is stateless with no database, accounts or server persistence. Provider keys are backend-only and never returned by health. Logs contain diagnostic metadata and redacted error text, never request/reply text. JSON body limit is 32 KB; browser POST timeout is 110 seconds; backend function `maxDuration` is 120 seconds; rate limiting is an in-memory 15-minute window of 20 requests on analyze/reply/simulate. Projects live in browser IndexedDB `briefready`; workspace persistence uses Zustand/Dexie under `briefready-scope-v1`; legacy localStorage blobs are preserved and migrated once.
 
-Reply:
+## Verification record
 
-> Customers must choose a time slot. We don't need online payment. Launch by 20 January. The design might be simple.
+Run on 18 December 2026 from this checkout on branch `product-unification`, Node 24, with no servers listening on ports 3000/8080 before the run.
 
-Accept booking, payment and launch, reject style, approve booking and launch, and freeze baseline v1. Then paste:
+### Local gates and tests
 
-> We now want online payment too. Launch stays on 20 January.
+| Check | Result |
+|---|---|
+| `npm run typecheck` | Passed (backend and frontend). |
+| `npm run lint` | Passed (backend and frontend). |
+| `npm run check:comments` | "No comments found in 173 source file(s)." |
+| Backend Vitest (`npm test`) | 17 files passed, 119 tests passed. |
+| Frontend Vitest (`npm test`) | 17 files passed, 102 tests passed. |
+| Backend contract tests | 1 file, 2 tests passed. |
+| Frontend contract tests | 1 file, 2 tests passed. |
+| Backend build (`tsc -p tsconfig.build.json`) | Passed. |
+| Frontend production build (`next build`) | Passed (Next.js 16.5.1); routes `/`, `/projects`, `/workspace`, `/_not-found`. |
+| Playwright (`CI=1`, fresh servers, `LLM_MODE=rules`) | 4 tests passed in 18.7s. |
 
-Accept only the online payment proposal and open Drift. The panel reports 9 changes against baseline v1: status and wording for Online payment, three added payment nodes and four new relations.
+The four Playwright tests covered:
 
-Exact rules-mode values, quotes, proposal order and the full drift list are in [benchmark.md](benchmark.md).
+1. Homepage product copy, feature cards, redirects from `/scope` and `/briefs`, and axe serious/critical check.
+2. Projects library create/open, rename and delete.
+3. Guided bakery example through all seven stages (including undo/redo, graph search/evidence mode, plan A selection, reply accept/reject, v1 baseline, drift reply, automatic v2 freeze and axe serious/critical check at the end).
+4. Pottery studio shop reply, repeated 15 March launch date suppression, baseline freeze, and project JSON export/re-import.
 
-## What is built
+### Rules-mode captures (not AI quality evidence)
 
-- Two working surfaces, `/workspace` and `/scope`, with shared decision catalogue, API client and IndexedDB storage.
-- Atomic extraction: every fact is one decision with its own key, value, status, quote and offsets. Hosting and domain, contact and notifications, and content admin and updates stay separate instead of being merged into one row.
-- Full-context reply reconciliation: the request, current facts, exclusions, deferred items and earlier messages are sent with the reply. Changes keep the before quote, mark conflicts and never silently overwrite agreed or excluded scope.
-- A manual-exclusion guard: excluding a decision yourself survives later replies and simulator runs. A client exclusion can still be reopened through an explicit, warned change.
-- Dismissible template suggestions under the exact heading "Suggested questions — not yet requested by client"; they are never counted as client scope.
-- An evidence-backed graph built in the browser from the API response plus the static decision library, with search, status filters, evidence mode, a node list, focus/fit controls, and undo and redo.
-- A one-decision Parallel Build Simulator that asks Gemini, with Groq fallback, for two plans with deliverables, dependencies, new decisions, questions, risks and acceptance tests. Code rejects plans that reopen agreed or excluded scope, miss a link, disagree on a shared deliverable, differ outside one decision, or include hours, prices or dates. One retry carries the validation error back to the provider; otherwise the labelled template plans are shown. Counts and the diff are computed in code.
-- Immutable baselines with a parent version, approval record, changelog and audit entry.
-- A receipt generated deterministically from the live graph plus the latest baseline.
-- A Scope Drift Radar that always compares against the latest baseline, never a client clock, classifies every change and offers accept, reject, clarify, defer and edit. Accepting after a freeze writes the next immutable version.
-- A one-click judge-tour demo project so the full journey can be reviewed without pasting text.
-- Round 2 migration: saved briefs become projects, statuses are kept, offsets are recomputed and migrated quotes stay visibly `unverified` until re-checked.
-- Honest labels at every layer: AI provider, rules engine, sample request, template-derived nodes and unverified evidence.
-- A notice when a request is outside website scope (for example an internal payroll system) stating that internal business systems are not modelled.
-- Responsive layouts, reduced-motion support, visible focus states, text plus icon status labels, loading skeletons and empty/error states.
-- Accessibility: Lighthouse accessibility 1.0 on `/`, `/workspace`, `/briefs` and every `/scope` stage.
+[benchmark.md](benchmark.md) records reproducible rules-mode outputs captured from the running backend and frontend store, separate from provider tests:
 
-## Guard rails enforced in code
+- All four samples: Restaurant 12 requirements / 22 facts / 2 vague terms / 10 forks; Photographer 10 / 21 / 1 / 7; Bakery 11 / 22 / 0 / 8; Pottery studio 12 / 25 / 0 / 8.
+- Canonical restaurant flow: analyse → 24 nodes / 2 edges / 1 admission; demo reply → 5 pending proposals / 12 open items; verdicts and approvals → 31 nodes / 10 edges; baseline v1; drift reply → 1 contradiction proposal with 12 open items; accept on Drift → auto-frozen baseline v2 (parent 1, 9-item changelog, 34 nodes / 14 edges, drift 0, Online payment remains `conflicted`).
+- Reply cases: bakery April move, pottery shop proper-context modification versus raw no-context addition note, repeated 15 March suppression, moved 20 March refinement, bare affirmation, deferral and exclusion conflict.
+- Exact receipt sections, notices, labels, health keys and contract fixtures are recorded in [architecture.md](architecture.md).
 
-- The response must match the Zod schema.
-- A quote must appear in the source text, or the item stays open.
-- Hedged statements stay open. Negated statements never become positive requirements.
-- A fact that is missing stays out of the normal simulator selector and appears only as a suggestion.
-- A manual exclusion is never reopened by a later reply; the reply is reported as an exclusion conflict instead.
-- A client-stated exclusion can be reopened only through an explicit change with a conflict warning.
-- A bare “yes” or “sounds good” creates no proposal and explains what to ask for instead.
-- An open decision cannot be approved until its wording is edited.
-- Approval must go through the approval path; a plain status setter rejects `approved`.
-- Dependency cycles, missing endpoints, excluded producers, unsupported approvals and approved inferences are reported by graph health.
-- A reply cannot be read while another change is still pending.
-- An AI plan must differ in exactly one decision, keep agreed and excluded scope intact, link every deliverable, keep shared deliverables identical and avoid hours, prices and dates. A failure is retried once, then replaced by the labelled template plans.
-- A project import is schema-validated before it can replace the open project.
-- A save failure is shown, never silent.
+These are rules-engine reproducibility checks, not claims about real AI extraction or simulation quality.
 
-## Failure handling
+### Mocked-provider tests (not live-provider evidence)
 
-- Each provider attempt has a 25-second local timeout; the Vercel recipe uses 15 seconds.
-- At most three model calls. Temporary responses, timeouts and network failures retry with bounded backoff and `Retry-After` support. Permanent failures move to the next provider.
-- Invalid JSON or a Zod failure is a failed attempt, never a success.
-- A failed analysis keeps the request text. A failed reply keeps the reply text.
-- If both providers fail, analysis and reply return `AI_UNAVAILABLE` and do not substitute a sample or a rules result.
-- Simulation does not block the journey. If both providers fail or the second answer still breaks a scope rule, `/api/simulate` returns `source: "template"` with the template plans instead of a 503.
-- Rules mode is a deterministic fallback and is always labelled “Rules engine · limited extraction” or “Sample request · rules engine”.
-- The frontend API client has a 110-second overall timeout, inside the 120-second Vercel function limit.
+Backend suites with fake adapters and route tests cover primary success, fallback after primary failure, timeout and retryable failure handling, `Retry-After`, structured-output retry, provider exhaustion, non-retryable abandonment, invalid JSON/Zod output never becoming success, health metadata, analysis/reply route behavior, simulation semantic retry and template fallbacks. Frontend suites cover API response validation, error handling, simulate context building, AI plan mapping and template fallback display. No live Gemini or Groq call was made.
 
-## Verification
+### Not verified
 
-Run from the repository root:
+- **Live Gemini or Groq calls.** No real provider credentials were available. Latency, rate-limit headers, model availability, structured-output acceptance, prompt adherence and extraction/simulation quality on live models are unverified. Default model names are configuration values, not evidence of account availability.
+- **Vercel deployment.** No Vercel account, build, function execution, timeout, protection setting or live URL was exercised. [deployment.md](deployment.md) contains the unexecuted manual procedure.
+- **Lighthouse.** No Lighthouse audit was run. Playwright axe checks assert zero serious/critical violations only on the homepage and at the end of the guided bakery journey. Manual screen-reader testing was not done.
+- **Real browser data outside fixtures.** Migration and persistence are covered by Vitest storage/repository/migration tests and E2E, not by a real prior-browser profile.
+- **Original prompt and literal Issue IDs.** The earlier request text and Issue IDs are unavailable in this workspace. No Issue ID is invented here, and no traceability claim against literal IDs is made.
 
-```bash
-npm run typecheck
-npm run lint
-npm run check:comments
-npm test
-npm run build
-CI=1 npm --prefix frontend run test:e2e
-```
+## Area-by-area status matrix
 
-At the time of writing, from real output on 16 December 2026:
-
-- Backend Vitest: 14 files, 100 tests passing.
-- Frontend Vitest: 23 files, 147 tests passing.
-- Playwright: 3 journeys passing in 22.4 s (`demo.spec.ts`, `scope.spec.ts`), including the axe serious/critical check and a direct drift paste.
-- Typecheck: backend and frontend passing.
-- ESLint: backend and frontend passing.
-- Comment gate: “No comments found in 171 source file(s).”
-- Production build: backend `tsc` and frontend `next build` passing, with `/scope` in the route list.
-- Lighthouse scores of accessibility 1.0, best practices 1.0 and SEO 1.0 were recorded on 15 December 2026 on `/`, `/workspace`, `/briefs` and every `/scope` stage. They were not re-run after the Round 3 remediation; the Playwright axe serious/critical check does pass on the changed scope journey.
-
-The Playwright Round 3 journey covers paste, label, approve a stated decision, undo and redo, graph search, evidence mode, simulate, read the demo reply, accept one change, reject the rest, freeze a baseline, open drift, paste a new client message directly in drift, check the exact quote and impact chip, and run an axe serious/critical check. A second scope test covers the judge-tour demo project. The Round 2 journey covers the restaurant sample through the saved brief.
-
-Live Gemini calls were exercised in a browser against the configured model for request analysis. Live simulation calls were not exercised. A rules-mode backend was used for the deterministic benchmark answers and the Playwright journeys. Contract and provider tests use mocks; they do not prove a live external call.
-
-## Not verified
-
-- **No deployment was performed.** No Vercel credentials were available. No live URL is claimed. The exact manual steps are in [deployment.md](deployment.md).
-- AI extraction accuracy has not been measured on a held-back labelled set. No precision or recall number is claimed. Rules-mode outputs are a reproducibility check, not an accuracy claim.
-- Live Groq fallback was not exercised with a real key in this build environment; it is covered by mocked provider and route tests.
-- Live `/api/simulate` calls to Gemini or Groq were not exercised. Plan mapping, provider failover, the validation-error retry and template fallback are covered by mocked backend and frontend tests.
-- Vercel function duration and timeout behaviour were not measured on Vercel.
-- Real client data was not used. Samples and the restaurant request are fictional.
-- Screen-reader testing beyond axe automated checks was not performed.
+| Area | Status | Evidence | Limits / gaps |
+|---|---|---|---|
+| Unified seven-stage UI and routes | Implemented | E2E homepage/redirects, bakery journey; build routes | No live deployment. |
+| Projects library CRUD | Implemented | E2E create/open/rename/delete; storage tests | Browser-local only; no sync/accounts. |
+| Request extraction and evidence checks | Implemented | Rules captures; unit/route tests; mocked AI tests; E2E | Live AI unverified; rules mode limited; pottery sample inferred. |
+| Label, graph construction, health and mutations | Implemented | Vitest graph/build/health/mutation/search/templateGraph tests; E2E | Graph is website scope only. |
+| Simulate and semantic validation | Implemented | Validator/route/frontend tests; rules-mode E2E plan selection | Live AI unverified; template fallback is deliberate. |
+| Reply reconciliation and verdicts | Implemented | Reconciliation/proposal/route/store tests; rules captures; E2E | Live AI unverified. |
+| Manual exclusion guard | Implemented | Unit tests (`applyProposal`, exclusion conflict, reply filtering) and rules captures | — |
+| Immutable baselines, receipt and JSON export/import | Implemented | Baseline/receipt/export tests; E2E export/import and auto-v2 | No legal or client-signature claim. |
+| Drift tracking and auto-freeze | Implemented | Baseline/store tests; E2E drift accept auto-v2 | Drift is a tool view, not client approval. |
+| Legacy storage migration | Implemented | Vitest migration/legacy/idempotence tests | No real external legacy profile tested. |
+| Provider policy, fallback and diagnostics | Implemented in code; mocked verification only | Attempt-plan/provider/route suites | Live providers unverified; rate limit in-memory per instance. |
+| Privacy and backend secret handling | Implemented | Health/route tests, redaction helpers, code review | No production deployment or platform-level auth controls tested. |
+| Documentation rewrite | Completed | `README.md` and six `docs/` files reviewed against code and captured outputs | Original Issue IDs/prompt unavailable; unverified items disclosed. |
+| Deployment | Not executed | Manual guide only | No Vercel build or URL verified. |
+| Accessibility audit | Partial | Axe serious/critical on two flow points | No Lighthouse, manual screen-reader or full-route audit. |
+| Original Issue ID traceability | Not possible | — | Original prompt/Issue IDs unavailable; cannot verify literal mapping. |
 
 ## Deliberately not built
 
-- No accounts, database server, payments, chat/email integrations or team workspaces.
-- No public share link.
-- No currency, price or date estimate. Nothing is prefilled with an amount or currency.
-- No claim that rules mode matches AI extraction.
-- No claim that a frozen baseline is legally binding or that drift is a client approval.
+- No accounts, team workspaces, server database, sync or public share links.
+- No payments, chat/email integrations or file/attachment reading.
+- No internal business-system modelling such as accounting, stock or staff rota; the UI states website scope only.
+- No automatic approval of extraction, reply proposals or chosen simulation plans; no AI-written baselines.
+- No claims of AI accuracy percentages, rules/AI parity, legal enforceability, live deployment status, Lighthouse results or live provider validation.
+- No hidden fixture shortcuts in production logic: any 20–20,000 character request goes through the backend engine; samples are static data duplicated intentionally in frontend and backend with different display order.
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
-| [README](../README.md) | Overview, setup, scripts, API and limits |
-| [architecture.md](architecture.md) | Data model, storage, migration, flows, invariants and failure strategy |
-| [benchmark.md](benchmark.md) | Exact rules-mode reference answers and the drift check |
-| [deployment.md](deployment.md) | Manual two-project Vercel steps and verification checklist |
-| [progress.md](progress.md) | Phase tracking, decisions and known issues |
-| [ai-disclosure.md](ai-disclosure.md) | How AI tools were used |
-
+| [README.md](../README.md) | Product overview, routes, setup, environment tables, scripts, API summary, verification status. |
+| [architecture.md](architecture.md) | Current architecture, domain model, catalogues, flows, contracts, provider policy, security and tests. |
+| [benchmark.md](benchmark.md) | Exact rules-mode reference outputs for samples and canonical flows. |
+| [ai-disclosure.md](ai-disclosure.md) | AI usage, payloads, retry policy, validation, privacy, failure table and unverified areas. |
+| [deployment.md](deployment.md) | Manual two-project Vercel steps, checklist, limits and rollback (not executed). |
+| [progress.md](progress.md) | Current state, decisions, source hygiene, verification record and known gaps. |
+| [submission.md](submission.md) | This product summary and verification record. |
