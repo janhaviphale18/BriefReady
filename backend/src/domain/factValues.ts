@@ -1,4 +1,4 @@
-﻿export interface FactDefinition {
+export interface FactDefinition {
   key: string;
   decisionKey: string;
   title: string;
