@@ -1,0 +1,26 @@
+{
+  "name": "Pottery studio",
+  "request": "We run a pottery studio and need a website. We want people to book classes online and see our workshop timetable. We will send photos of the studio and our class descriptions. We are not sure whether we want a shop yet. Launch is planned for 15 March. We already own the domain potterybarn.co.uk and will host it ourselves.",
+  "reply": "We don't need the shop. Classes should let people book a place and pay online. Launch on 15 March. We already own the domain potterybarn.co.uk.",
+  "analyze": {
+    "requiredCategories": [
+      { "category": "booking", "quoteIncludes": ["book", "classes"], "status": "stated" },
+      { "category": "content", "quoteIncludes": ["photos"], "status": "stated" },
+      { "category": "launch", "quoteIncludes": ["15", "March"], "status": "stated" },
+      { "category": "hosting", "quoteIncludes": ["domain", "potterybarn"], "status": "stated" },
+      { "category": "shop", "quoteIncludes": ["shop"], "status": "open" }
+    ],
+    "verifyCategories": ["booking", "content", "launch", "hosting", "shop"]
+  },
+  "replyExpectations": [
+    { "category": "shop", "kind": "removal", "afterStatus": "excluded" },
+    { "category": "booking", "kind": "modification", "afterStatus": "stated" }
+  ],
+  "simulate": {
+    "decision": { "key": "shop", "title": "Online shop decision", "question": "Should the studio sell products online or keep classes only?" },
+    "agreedCategories": ["booking", "content", "launch", "hosting"],
+    "excludedCategories": [],
+    "relatedCategories": [],
+    "expectSource": "ai"
+  }
+}

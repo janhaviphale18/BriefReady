@@ -14,6 +14,7 @@
     "fix:comments": "node scripts/check-comments.mjs --fix",
     "test": "npm --prefix backend test && npm --prefix frontend test",
     "test:contract": "npm --prefix backend run test:contract && npm --prefix frontend run test:contract",
+    "eval:fixtures": "node scripts/eval-fixtures.mjs",
     "test:e2e": "npm --prefix frontend run test:e2e",
     "verify": "npm run typecheck && npm run lint && npm run check:comments && npm test && npm run build"
   }

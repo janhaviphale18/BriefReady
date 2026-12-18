@@ -1,0 +1,24 @@
+{
+  "name": "Bakery",
+  "request": "We need a new website for our bakery. People should be able to order cakes online for collection. We also want a gallery and a page about us. The site should launch in March.",
+  "reply": "We don't need the gallery. Please launch on 20 March. We will send the cake photos ourselves.",
+  "analyze": {
+    "requiredCategories": [
+      { "category": "ordering", "quoteIncludes": ["order", "cakes"], "status": "stated" },
+      { "category": "pages", "quoteIncludes": ["gallery"], "status": "stated" },
+      { "category": "launch", "quoteIncludes": ["March"], "status": "stated" }
+    ],
+    "verifyCategories": ["ordering", "pages", "launch"]
+  },
+  "replyExpectations": [
+    { "category": "pages", "kind": "removal", "afterStatus": "excluded" },
+    { "category": "launch", "kind": "refinement", "afterStatus": "stated" }
+  ],
+  "simulate": {
+    "decision": { "key": "ordering", "title": "Ordering flow", "question": "How should cake orders work online?" },
+    "agreedCategories": ["pages", "launch"],
+    "excludedCategories": [],
+    "relatedCategories": ["content"],
+    "expectSource": "ai"
+  }
+}
