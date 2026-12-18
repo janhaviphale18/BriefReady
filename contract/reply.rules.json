@@ -1,0 +1,39 @@
+{
+  "engine": "rules",
+  "provider": "rules",
+  "attempts": 0,
+  "saved": false,
+  "patches": [
+    {
+      "id": "reply-rules-booking",
+      "targetNodeId": "node_booking",
+      "kind": "modification",
+      "category": "booking",
+      "title": "Booking flow",
+      "before": {
+        "status": "Open",
+        "value": "Booking approach not decided",
+        "title": "Booking flow"
+      },
+      "after": {
+        "status": "stated",
+        "value": "Customers choose a time slot",
+        "title": "Booking flow",
+        "scope": "first_version"
+      },
+      "quote": "Customers must choose a time slot.",
+      "start": 0,
+      "end": 34,
+      "reason": "Offline rules fallback: matched the booking category, not an AI reading of intent.",
+      "warnings": [],
+      "conflict": false,
+      "refinement": false,
+      "previousQuote": "",
+      "rejectedPrior": false,
+      "source": "rules",
+      "createdAt": "2026-12-15T10:05:00.000Z"
+    }
+  ],
+  "notice": "Offline rules fallback created 1 provisional proposal. Review it before accepting.",
+  "readAt": "2026-12-15T10:05:00.000Z"
+}

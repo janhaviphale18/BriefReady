@@ -1,242 +1,220 @@
-import type { Express } from "express";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const gemini = vi.hoisted(() => ({ generateContent: vi.fn() }));
-
-vi.mock("@google/genai", () => ({
-  GoogleGenAI: class {
-    models = { generateContent: gemini.generateContent };
-  },
-}));
-
-const originalFetch = globalThis.fetch;
-const fetchMock = vi.fn();
-let app: Express;
-
-const demoRequest =
-  "I want a modern website for my restaurant. Customers should be able to book tables soon. We will provide the menu.";
-
-const emptyAnalysis = JSON.stringify({ requirements: [], vagueTerms: [], forks: [] });
-
-function geminiError(status: number, message = "provider failed"): Error {
-  const error = new Error(JSON.stringify({ error: { code: status, status: "ERROR", message } }));
-  Object.assign(error, { status });
-  return error;
-}
-
-function groqSuccess(content: string): Response {
-  return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
-}
-
-function groqError(status: number, code: string, message: string): Response {
-  return new Response(JSON.stringify({ error: { message, type: "invalid_request_error", code } }), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
-
-beforeAll(async () => {
+vi.hoisted(() => {
   process.env.NODE_ENV = "test";
-  process.env.LLM_MODE = "auto";
+  process.env.LLM_MODE = "gemini";
   process.env.GEMINI_API_KEY = "test-gemini-key";
-  process.env.GROQ_API_KEY = "test-groq-key";
   process.env.GEMINI_MODEL = "gemini-test";
-  process.env.GEMINI_FALLBACK_MODEL = "gemini-fallback";
-  process.env.GROQ_MODEL = "groq-test";
   process.env.AI_PRIMARY_PROVIDER = "gemini";
   process.env.AI_FALLBACK_PROVIDER = "groq";
-  process.env.AI_TIMEOUT_MS = "5000";
-  vi.resetModules();
-  const module = await import("../src/app.js");
-  app = module.app;
+  delete process.env.GROQ_API_KEY;
+});
+
+vi.mock("../src/llm/client.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/llm/client.js")>();
+  return { ...actual, generateJson: vi.fn() };
+});
+
+const { generateJson, LlmUnavailableError } = await import("../src/llm/client.js");
+const { createApp } = await import("../src/app.js");
+const mockedGenerate = vi.mocked(generateJson);
+const app = createApp();
+
+const sampleRequest =
+  "I want a modern website for my restaurant. Customers should be able to book tables soon. We will provide the menu.";
+
+function result<T>(data: T, overrides: Partial<{ provider: "gemini" | "groq"; attempts: number }> = {}) {
+  return {
+    data,
+    engine: "gemini" as const,
+    provider: "gemini" as const,
+    model: "gemini-test",
+    attempts: 1,
+    diagnostics: [],
+    ...overrides,
+  };
+}
+
+function fail() {
+  return new LlmUnavailableError("No AI provider returned usable JSON.", 2, []);
+}
+
+beforeAll(() => {
+  expect(mockedGenerate).toBeDefined();
 });
 
 beforeEach(() => {
-  gemini.generateContent.mockReset();
-  fetchMock.mockReset();
-  globalThis.fetch = fetchMock as unknown as typeof fetch;
+  mockedGenerate.mockReset();
 });
 
-afterAll(() => {
-  globalThis.fetch = originalFetch;
-});
-
-describe("AI route integration with mocked providers", () => {
-  it("returns Gemini metadata and content on a primary success", async () => {
-    gemini.generateContent.mockResolvedValue({ text: emptyAnalysis });
-
-    const response = await request(app).post("/api/analyze").send({ request: demoRequest });
-
-    expect(response.status).toBe(200);
+describe("analyze route in AI mode", () => {
+  it("uses only the model claims and guards quotes, titles and hedged wording", async () => {
+    mockedGenerate.mockResolvedValue(
+      result({
+        claims: [
+          {
+            category: "content",
+            title: "Client supplies menu",
+            quote: "We will provide the menu.",
+            status: "stated",
+            scope: "first_version",
+            value: "Client supplies menu",
+            reason: "Client said so.",
+          },
+          { category: "launch", title: "Launch date", quote: "not in the source text", status: "stated", scope: "first_version", value: "Soon", reason: "" },
+          { category: "style", title: "visualStyle", quote: "I want a modern website for my restaurant.", status: "stated", scope: "first_version", value: "Modern", reason: "" },
+        ],
+      }),
+    );
+    const response = await request(app).post("/api/analyze").send({ request: sampleRequest }).expect(200);
     expect(response.body.engine).toBe("gemini");
     expect(response.body.provider).toBe("gemini");
     expect(response.body.model).toBe("gemini-test");
     expect(response.body.attempts).toBe(1);
-    expect(response.body.saved).toBe(false);
-    expect(Array.isArray(response.body.requirements)).toBe(true);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(response.body.claims).toHaveLength(2);
+    const content = response.body.claims[0];
+    expect(content.quote).toBe("We will provide the menu.");
+    expect(sampleRequest.slice(content.start, content.end)).toBe(content.quote);
+    expect(content.status).toBe("stated");
+    const style = response.body.claims[1];
+    expect(style.title).toBe("Style");
+    expect(style.status).toBe("open");
+    expect(response.body.warnings.length).toBe(2);
+    expect(response.body.notice).toContain("claim guards applied");
   });
 
-  it("falls back to Groq and reports the real provider", async () => {
-    gemini.generateContent.mockRejectedValue(geminiError(503));
-    fetchMock.mockResolvedValue(groqSuccess(emptyAnalysis));
-
-    const response = await request(app).post("/api/analyze").send({ request: demoRequest });
-
-    expect(response.status).toBe(200);
-    expect(response.body.engine).toBe("groq");
-    expect(response.body.provider).toBe("groq");
-    expect(response.body.model).toBe("groq-test");
-    expect(response.body.attempts).toBe(2);
-    expect(response.body.saved).toBe(false);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://api.groq.com/openai/v1/chat/completions");
-    const body = JSON.parse(String(init.body)) as {
-      model: string;
-      response_format: { type: string; json_schema: { schema: unknown } };
-      messages: Array<{ role: string; content: string }>;
-    };
-    expect(body.model).toBe("groq-test");
-    expect(body.response_format.type).toBe("json_schema");
-    expect(body.messages[0]?.role).toBe("system");
-    expect(body.messages[1]?.role).toBe("user");
-
-    const serialized = JSON.stringify(response.body);
-    expect(serialized).not.toContain("test-groq-key");
-    expect(serialized).not.toContain("authorization");
-  });
-
-  it("retries Groq when its structured output fails validation", async () => {
-    gemini.generateContent.mockRejectedValue(geminiError(503));
-    fetchMock
-      .mockResolvedValueOnce(groqError(400, "json_validate_failed", "Generated JSON does not match schema"))
-      .mockResolvedValueOnce(groqSuccess(emptyAnalysis));
-
-    const response = await request(app).post("/api/analyze").send({ request: demoRequest });
-
-    expect(response.status).toBe(200);
-    expect(response.body.provider).toBe("groq");
-    expect(response.body.attempts).toBe(3);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("reports the effective provider order without exposing keys", async () => {
-    const response = await request(app).get("/api/health");
-
-    expect(response.status).toBe(200);
-    expect(response.body.mode).toBe("gemini");
-    expect(response.body.provider).toBe("gemini");
-    expect(response.body.fallbackProvider).toBe("groq");
-    expect(response.body.attemptOrder).toEqual([
-      { provider: "gemini", model: "gemini-test" },
-      { provider: "groq", model: "groq-test" },
-    ]);
-    expect(JSON.stringify(response.body)).not.toContain("test-gemini-key");
-    expect(JSON.stringify(response.body)).not.toContain("test-groq-key");
-  });
-
-  it("falls back on a rate-limited Gemini response", async () => {
-    gemini.generateContent.mockRejectedValue(geminiError(429));
-    fetchMock.mockResolvedValue(groqSuccess(emptyAnalysis));
-
-    const response = await request(app).post("/api/analyze").send({ request: demoRequest });
-
-    expect(response.status).toBe(200);
-    expect(response.body.provider).toBe("groq");
-    expect(response.body.attempts).toBe(2);
-  });
-
-  it("returns AI_UNAVAILABLE when both providers fail, even for the demo sample", async () => {
-    gemini.generateContent.mockRejectedValue(geminiError(401, "bad key"));
-    fetchMock.mockResolvedValue(groqError(401, "invalid_api_key", "bad key"));
-
-    const response = await request(app).post("/api/analyze").send({ request: demoRequest });
-
-    expect(response.status).toBe(503);
+  it("returns 503 without falling back to rules when providers fail", async () => {
+    mockedGenerate.mockRejectedValue(fail());
+    const response = await request(app).post("/api/analyze").send({ request: sampleRequest }).expect(503);
     expect(response.body.error.code).toBe("AI_UNAVAILABLE");
     expect(response.body.error.keepText).toBe(true);
-    expect(response.body.requirements).toBeUndefined();
-    expect(response.body.saved).toBeUndefined();
-    expect(JSON.stringify(response.body)).not.toContain("Saved sample");
   });
 
-  it("reads a client reply through Gemini and keeps provider metadata", async () => {
-    gemini.generateContent.mockResolvedValue({
-      text: JSON.stringify({
-        proposals: [
-          {
-            decisionKey: "booking",
-            status: "Confirmed",
-            value: "Customers choose a live time slot",
-            quote: "Customers must choose a time slot.",
-            reason: "The client states the outcome.",
-          },
-        ],
-      }),
-    });
-
-    const response = await request(app).post("/api/reply").send({
-      request: demoRequest,
-      reply: "Customers must choose a time slot.",
-      requirements: [{ decisionKey: "booking", status: "Unclear", value: "A booking flow" }],
-    });
-
-    expect(response.status).toBe(200);
-    expect(response.body.engine).toBe("gemini");
-    expect(response.body.provider).toBe("gemini");
-    expect(response.body.attempts).toBe(1);
-    expect(response.body.proposals).toHaveLength(1);
-    expect(response.body.proposals[0].decisionKey).toBe("booking");
-    expect(response.body.proposals[0].source).toBe("gemini");
+  it("rejects a too-short request before calling the provider", async () => {
+    await request(app).post("/api/analyze").send({ request: "short" }).expect(400);
+    expect(mockedGenerate).not.toHaveBeenCalled();
   });
+});
 
-  it("carries exclusion conflicts and deferrals from LLM facts into open items", async () => {
-    const reply = "We need online ordering. We'll decide the booking flow later.";
-    gemini.generateContent.mockResolvedValue({
-      text: JSON.stringify({
-        proposals: [],
-        facts: [
-          {
-            key: "ordering",
-            decisionKey: "ordering",
-            title: "Ordering flow",
-            status: "Confirmed",
-            value: "Online ordering",
-            quote: "We need online ordering.",
-            reason: "The reply asks for online ordering.",
-          },
-          {
-            key: "booking",
-            decisionKey: "booking",
-            title: "Booking flow",
-            status: "Deferred",
-            value: "Booking flow deferred",
-            quote: "We'll decide the booking flow later.",
-            reason: "The reply postpones booking.",
-          },
-        ],
+describe("verify route in AI mode", () => {
+  const claims = [
+    { id: "content", title: "Content", value: "Menu", category: "content", quote: "We will provide the menu." },
+    { id: "booking", title: "Booking", value: "Book tables", category: "booking", quote: "Customers should be able to book tables soon." },
+  ];
+
+  it("returns one checked verdict per claim and flags a missing verdict", async () => {
+    mockedGenerate.mockResolvedValue(
+      result({
+        results: [{ id: "content", support: "yes", uncovered: "", reason: "Quote names the menu." }],
       }),
-    });
-
-    const response = await request(app).post("/api/reply").send({
-      request: demoRequest,
-      reply,
-      requirements: [],
-      context: { exclusions: [{ key: "ordering", title: "Ordering flow" }] },
-    });
-
-    expect(response.status).toBe(200);
-    expect(response.body.openItems).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ key: "ordering", kind: "exclusion_conflict" }),
-        expect.objectContaining({ key: "booking", kind: "deferred", status: "Deferred" }),
-      ]),
     );
+    const response = await request(app).post("/api/verify").send({ request: sampleRequest, claims }).expect(200);
+    expect(response.body.checked).toBe(true);
+    expect(response.body.model).toBe("gemini-test");
+    expect(response.body.results[0]).toEqual({ id: "content", support: "yes", uncovered: "", reason: "Quote names the menu." });
+    expect(response.body.results[1].support).toBe("partly");
+    expect(response.body.results[1].reason).toContain("did not cover");
+  });
+
+  it("returns 503 when the verifier is unavailable", async () => {
+    mockedGenerate.mockRejectedValue(fail());
+    const response = await request(app).post("/api/verify").send({ request: sampleRequest, claims }).expect(503);
+    expect(response.body.error.code).toBe("AI_UNAVAILABLE");
+  });
+});
+
+describe("reply route in AI mode", () => {
+  const nodes = [
+    { id: "node-booking", type: "decision", title: "Booking flow", detail: "Booking approach not decided", status: "open", category: "booking", quote: "Customers should be able to book tables soon." },
+    { id: "node-content", type: "decision", title: "Content supplied by client", detail: "Client supplies the menu", status: "stated", category: "content" },
+  ];
+  const reply = "Customers must choose a time slot. We will also add a gallery.";
+
+  it("builds patches from the model target with real before state and located quotes", async () => {
+    mockedGenerate.mockResolvedValue(
+      result({
+        patches: [
+          { target: "node-booking", category: "booking", value: "Customers choose a time slot", quote: "Customers must choose a time slot.", status: "stated", scope: "first_version", reason: "Client chose slots." },
+          { target: "new", category: "pages", title: "Gallery page", value: "Gallery", quote: "We will also add a gallery.", status: "stated", scope: "first_version" },
+          { target: "new", category: "other", title: "Ghost", value: "Ghost", quote: "Not in the reply.", status: "stated" },
+          { target: "new", category: "other", title: "Empty quote", value: "Nothing", quote: "" },
+        ],
+      }),
+    );
+    const response = await request(app).post("/api/reply").send({ request: sampleRequest, reply, nodes, messages: [] }).expect(200);
+    expect(response.body.provider).toBe("gemini");
+    expect(response.body.model).toBe("gemini-test");
+    expect(response.body.attempts).toBe(1);
+    expect(response.body.patches).toHaveLength(2);
+    const booking = response.body.patches[0];
+    expect(booking.targetNodeId).toBe("node-booking");
+    expect(booking.kind).toBe("modification");
+    expect(booking.before).toEqual({ status: "open", value: "Booking approach not decided", title: "Booking flow" });
+    expect(booking.quote).toBe("Customers must choose a time slot.");
+    expect(reply.slice(booking.start, booking.end)).toBe(booking.quote);
+    expect(booking.after.status).toBe("stated");
+    const gallery = response.body.patches[1];
+    expect(gallery.targetNodeId).toBeNull();
+    expect(gallery.kind).toBe("addition");
+    expect(gallery.title).toBe("Gallery page");
+    expect(response.body.notice).toBe("");
+  });
+
+  it("dedupes two patches for the same target and keeps the last", async () => {
+    mockedGenerate.mockResolvedValue(
+      result({
+        patches: [
+          { target: "node-booking", value: "First version", quote: "Customers must choose a time slot.", status: "stated" },
+          { target: "node-booking", value: "Second version", quote: "Customers must choose a time slot.", status: "stated" },
+        ],
+      }),
+    );
+    const response = await request(app).post("/api/reply").send({ request: sampleRequest, reply, nodes, messages: [] }).expect(200);
+    expect(response.body.patches).toHaveLength(1);
+    expect(response.body.patches[0].after.value).toBe("Second version");
+  });
+
+  it("surfaces reconfirmation, no-change and rejected prior replies without inventing changes", async () => {
+    mockedGenerate.mockResolvedValueOnce(
+      result({ patches: [{ target: "node-booking", value: "Booking approach not decided", quote: "Booking approach not decided.", status: "open" }] }),
+    );
+    const sameReply = "Booking approach not decided.";
+    const reconfirm = await request(app).post("/api/reply").send({ request: sampleRequest, reply: sameReply, nodes, messages: [] }).expect(200);
+    expect(reconfirm.body.patches[0].kind).toBe("reconfirmation");
+    expect(reconfirm.body.notice).toContain("No scope change");
+
+    mockedGenerate.mockResolvedValueOnce(result({ patches: [] }));
+    const none = await request(app).post("/api/reply").send({ request: sampleRequest, reply, nodes, messages: [] }).expect(200);
+    expect(none.body.patches).toEqual([]);
+    expect(none.body.notice).toContain("No usable change");
+
+    mockedGenerate.mockResolvedValueOnce(
+      result({ patches: [{ target: "node-booking", value: "Customers choose a time slot", quote: "Customers must choose a time slot.", status: "stated" }] }),
+    );
+    const slotReply = "Customers must choose a time slot.";
+    const rejected = await request(app)
+      .post("/api/reply")
+      .send({ request: sampleRequest, reply: slotReply, nodes, messages: [{ role: "rejected", text: slotReply }] })
+      .expect(200);
+    expect(rejected.body.patches[0].rejectedPrior).toBe(true);
+    expect(rejected.body.patches[0].warnings.length).toBeGreaterThan(0);
+  });
+
+  it("marks a change to an approved target for explicit re-approval", async () => {
+    const approvedNodes = nodes.map((node) => (node.id === "node-content" ? { ...node, status: "approved" } : node));
+    mockedGenerate.mockResolvedValue(
+      result({ patches: [{ target: "node-content", value: "Client supplies menu and photos", quote: "We will also add a gallery.", status: "stated" }] }),
+    );
+    const response = await request(app).post("/api/reply").send({ request: sampleRequest, reply, nodes: approvedNodes, messages: [] }).expect(200);
+    const patch = response.body.patches[0];
+    expect(patch.before.status).toBe("approved");
+    expect(patch.warnings.some((line: string) => line.includes("re-approve"))).toBe(true);
+  });
+
+  it("returns 503 when the reply reader is unavailable", async () => {
+    mockedGenerate.mockRejectedValue(fail());
+    const response = await request(app).post("/api/reply").send({ request: sampleRequest, reply, nodes, messages: [] }).expect(503);
+    expect(response.body.error.code).toBe("AI_UNAVAILABLE");
   });
 });

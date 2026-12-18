@@ -1,113 +1,75 @@
-import { blockTypes, decisionKeys, statuses } from "../types.js";
+import { claimScopes, claimStatuses, supportVerdicts } from "../types.js";
 
 const stringField = { type: "string" };
 
-const factSchema = {
+const claimDraftJsonSchema = {
   type: "object",
   properties: {
-    key: stringField,
-    decisionKey: stringField,
-    status: { type: "string", enum: [...statuses] },
-    value: stringField,
+    category: stringField,
+    title: stringField,
     quote: stringField,
+    status: { type: "string", enum: [...claimStatuses] },
+    scope: { type: "string", enum: [...claimScopes] },
+    value: stringField,
+    normalised: stringField,
+    relatesToDecision: stringField,
     reason: stringField,
   },
-  required: ["key", "status", "value", "quote", "reason"],
+  required: ["category", "title", "quote", "status", "scope", "value", "reason"],
 };
 
 export const analysisJsonSchema = {
   type: "object",
   properties: {
-    requirements: {
+    claims: { type: "array", items: claimDraftJsonSchema },
+  },
+  required: ["claims"],
+};
+
+export const verifyJsonSchema = {
+  type: "object",
+  properties: {
+    results: {
       type: "array",
       items: {
         type: "object",
         properties: {
-          decisionKey: { type: "string", enum: [...decisionKeys] },
-          status: { type: "string", enum: [...statuses] },
-          value: stringField,
-          quote: stringField,
+          id: stringField,
+          support: { type: "string", enum: [...supportVerdicts] },
+          uncovered: stringField,
           reason: stringField,
         },
-        required: ["decisionKey", "status", "value", "quote", "reason"],
+        required: ["id", "support", "uncovered", "reason"],
       },
     },
-    vagueTerms: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          phrase: stringField,
-          explanation: stringField,
-          decisionKey: { type: "string", enum: [...decisionKeys] },
-        },
-        required: ["phrase", "explanation"],
-      },
-    },
-    forks: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          decisionKey: { type: "string", enum: [...decisionKeys] },
-          question: stringField,
-          options: {
-            type: "array",
-            minItems: 2,
-            items: {
-              type: "object",
-              properties: {
-                id: { type: "string", enum: ["a", "b"] },
-                title: stringField,
-                summary: stringField,
-                blocks: {
-                  type: "array",
-                  minItems: 2,
-                  items: {
-                    type: "object",
-                    properties: {
-                      type: { type: "string", enum: [...blockTypes] },
-                      label: stringField,
-                      items: { type: "array", items: stringField },
-                    },
-                    required: ["type", "label"],
-                  },
-                },
-                workImpact: stringField,
-              },
-              required: ["id", "title", "summary", "blocks", "workImpact"],
-            },
-          },
-        },
-        required: ["decisionKey", "question", "options"],
-      },
-    },
-    facts: { type: "array", items: factSchema },
   },
-  required: ["requirements", "vagueTerms", "forks"],
+  required: ["results"],
 };
 
 export const replyJsonSchema = {
   type: "object",
   properties: {
-    proposals: {
+    patches: {
       type: "array",
       items: {
         type: "object",
         properties: {
-          decisionKey: { type: "string", enum: [...decisionKeys] },
-          status: { type: "string", enum: [...statuses] },
+          target: stringField,
+          category: stringField,
+          title: stringField,
           value: stringField,
           quote: stringField,
+          status: { type: "string", enum: [...claimStatuses] },
+          scope: { type: "string", enum: [...claimScopes] },
+          kindHint: stringField,
           reason: stringField,
         },
-        required: ["decisionKey", "status", "value", "quote", "reason"],
+        required: ["target", "quote"],
       },
     },
-    facts: { type: "array", items: factSchema },
     notice: stringField,
   },
-  required: ["proposals"],
+  required: ["patches"],
 };
 
 const simulatedPlanJsonSchema = {

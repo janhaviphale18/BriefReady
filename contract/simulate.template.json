@@ -1,0 +1,34 @@
+{
+  "source": "template",
+  "engine": "rules",
+  "provider": "rules",
+  "attempts": 0,
+  "plans": {
+    "planA": {
+      "title": "Booking flow: Enquiry with manual confirmation",
+      "deliverables": [
+        { "title": "Enquiry form", "linksTo": "Booking flow" },
+        { "title": "Manual confirmation email", "linksTo": "Booking flow" }
+      ],
+      "dependencies": [],
+      "newDecisions": [],
+      "questions": [],
+      "risks": [],
+      "acceptance": ["Enquiry arrives in the client inbox and is confirmed manually"]
+    },
+    "planB": {
+      "title": "Booking flow: Live slot reservation",
+      "deliverables": [
+        { "title": "Live slot picker", "linksTo": "Booking flow" },
+        { "title": "Reservation confirmation", "linksTo": "Booking flow" }
+      ],
+      "dependencies": [],
+      "newDecisions": [],
+      "questions": [],
+      "risks": [],
+      "acceptance": ["A customer reserves a slot and receives confirmation"]
+    }
+  },
+  "notice": "Template fallback: hypotheses from the decision library, not an AI call.",
+  "simulatedAt": "2026-12-15T10:10:00.000Z"
+}

@@ -2,138 +2,123 @@ import { describe, expect, it } from "vitest";
 import type { SimulateRequest, SimulationDraft } from "../src/schemas/index.js";
 import { validateSimulation } from "../src/validators/simulate.js";
 
-function makeRequest(): SimulateRequest {
-  return {
-    decision: {
-      id: "node_decision_booking",
-      key: "booking",
-      title: "Booking flow",
-      question: "Should customers send an enquiry, or pick a live time slot?",
-    },
-    agreed: [
-      { id: "node_statement_contact", title: "Contact details" },
-      { id: "node_statement_content", title: "Content supplier" },
-    ],
-    excluded: [{ id: "node_exclusion_payment", title: "Online payment" }],
-    related: [{ id: "node_requirement_style", title: "Calm visual style" }],
-  };
-}
+const context: SimulateRequest = {
+  decision: { id: "node-booking", key: "booking", title: "Booking flow", question: "How should bookings work?" },
+  agreed: [{ id: "node-content", title: "Content supplied by client" }],
+  excluded: [{ id: "node-payment", title: "Online payment" }],
+  related: [{ id: "node-launch", title: "Launch timing" }],
+};
 
-function makeDraft(): SimulationDraft {
+function plans(): SimulationDraft {
   return {
     planA: {
-      title: "Hosted booking form with a manual reply",
+      title: "Booking flow: Enquiry first",
       deliverables: [
-        { title: "Booking request form", linksTo: "Booking flow" },
-        { title: "Manual reply checklist", linksTo: "Contact details" },
+        { title: "Enquiry form", linksTo: "Booking flow" },
+        { title: "Manual confirmation", linksTo: "Booking flow" },
       ],
-      dependencies: ["Contact details"],
-      newDecisions: ["Who replies to booking requests?"],
-      questions: ["Who replies to booking requests?"],
-      risks: ["The client may reply slowly."],
-      acceptance: ["A visitor can send a booking request and sees a confirmation."],
+      dependencies: ["Launch timing"],
+      newDecisions: ["Deposit rule"],
+      questions: ["How are enquiries confirmed?"],
+      risks: ["Manual handling depends on staff."],
+      acceptance: ["Enquiry arrives in the client inbox."],
     },
     planB: {
-      title: "Live slot picker with instant confirmation",
+      title: "Booking flow: Live slots",
       deliverables: [
-        { title: "Availability calendar", linksTo: "Booking flow" },
-        { title: "Instant slot confirmation", linksTo: "Calm visual style" },
+        { title: "Slot picker", linksTo: "Booking flow" },
+        { title: "Manual confirmation", linksTo: "Booking flow" },
       ],
-      dependencies: ["Contact details"],
-      newDecisions: ["Who replies to booking requests?"],
-      questions: ["Who replies to booking requests?"],
-      risks: ["The client may reply slowly."],
-      acceptance: ["A visitor can pick a free slot and sees an instant confirmation."],
+      dependencies: ["Launch timing"],
+      newDecisions: ["Deposit rule"],
+      questions: ["Which slots can be reserved?"],
+      risks: ["Slot capacity depends on the studio."],
+      acceptance: ["Customer reserves a time slot."],
     },
   };
 }
 
-function run(mutate: (draft: SimulationDraft) => void, request = makeRequest()) {
-  const draft = structuredClone(makeDraft());
+function errorsFor(mutate: (draft: SimulationDraft) => void): string[] {
+  const draft = plans();
   mutate(draft);
-  return validateSimulation(request, draft);
+  const check = validateSimulation(context, draft);
+  return check.ok ? [] : check.errors;
 }
 
-describe("simulation validator", () => {
-  it("accepts two plans that obey every scope rule", () => {
-    expect(validateSimulation(makeRequest(), makeDraft())).toEqual({ ok: true, plans: makeDraft() });
+describe("simulation plan validation", () => {
+  it("accepts two distinct hypotheses linked to the decision and its dependencies", () => {
+    const check = validateSimulation(context, plans());
+    expect(check.ok).toBe(true);
+    if (check.ok) expect(check.plans.planA.title).not.toBe(check.plans.planB.title);
   });
 
-  it("rejects plans that describe the same decision outcome", () => {
-    const result = run((draft) => {
-      draft.planB.title = draft.planA.title;
-    });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors.join(" ")).toContain("two different outcomes");
+  it("allows links to the decision id, key or title and to agreed or related requirements", () => {
+    const draft = plans();
+    draft.planA.deliverables = [
+      { title: "Enquiry form", linksTo: "node-booking" },
+      { title: "Client content slot", linksTo: "Content supplied by client" },
+    ];
+    draft.planB.deliverables = [
+      { title: "Slot picker", linksTo: "booking" },
+      { title: "Client content slot", linksTo: "Content supplied by client" },
+    ];
+    expect(validateSimulation(context, draft).ok).toBe(true);
   });
 
-  it("rejects an excluded feature when a deliverable reintroduces it", () => {
-    const result = run((draft) => {
-      draft.planA.deliverables.push({ title: "Online payment checkout", linksTo: "Booking flow" });
-    });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors.join(" ")).toContain('reintroduces excluded "Online payment"');
+  it("requires distinct titles, shared dependencies and shared new decisions", () => {
+    expect(errorsFor((draft) => (draft.planB.title = draft.planA.title)).some((line) => line.includes("different outcomes"))).toBe(true);
+    expect(errorsFor((draft) => (draft.planB.dependencies = ["Studio capacity"])).some((line) => line.includes("same dependencies"))).toBe(true);
+    expect(errorsFor((draft) => (draft.planB.newDecisions = ["Refund rule"])).some((line) => line.includes("same new decisions"))).toBe(true);
   });
 
-  it("rejects re-proposing or relinking an agreed node", () => {
-    const reProposed = run((draft) => {
-      draft.planA.deliverables.push({ title: "Contact details", linksTo: "Booking flow" });
+  it("requires each plan to contribute a deliverable and shared titles to link the same way", () => {
+    const same = errorsFor((draft) => {
+      draft.planA.deliverables = [{ title: "Enquiry form", linksTo: "Booking flow" }];
+      draft.planB.deliverables = [{ title: "Enquiry form", linksTo: "Booking flow" }];
     });
-    const relinked = run((draft) => {
-      draft.planA.deliverables[1]!.linksTo = "Contact details and opening hours";
+    expect(same.some((line) => line.includes("at least one deliverable"))).toBe(true);
+    const mismatch = errorsFor((draft) => {
+      draft.planA.deliverables = [
+        { title: "Shared form", linksTo: "Booking flow" },
+        { title: "Enquiry form", linksTo: "Booking flow" },
+      ];
+      draft.planB.deliverables = [
+        { title: "Shared form", linksTo: "Launch timing" },
+        { title: "Slot picker", linksTo: "Booking flow" },
+      ];
     });
-    expect(reProposed.ok).toBe(false);
-    expect(relinked.ok).toBe(false);
+    expect(mismatch.some((line) => line.includes("same requirement"))).toBe(true);
   });
 
-  it("rejects a plan that treats an agreed node as unresolved", () => {
-    const result = run((draft) => {
-      draft.planA.questions.push("Do we still need Contact details?");
-    });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors.join(" ")).toContain("treats agreed");
+  it("rejects links outside the graph", () => {
+    const errors = errorsFor((draft) => (draft.planA.deliverables[0]!.linksTo = "Imaginary page"));
+    expect(errors.some((line) => line.includes("link to the decision or a requirement title exactly"))).toBe(true);
   });
 
-  it("rejects a deliverable that does not link to the decision or a known requirement", () => {
-    const result = run((draft) => {
-      draft.planA.deliverables[0]!.linksTo = "The unknown newsletter";
-    });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors.join(" ")).toContain("must link to the decision");
+  it("rejects prices, durations, weekdays, months and dates anywhere in a plan", () => {
+    const samples = ["Costs £500", "Build takes 3 weeks", "Live by Monday", "Launch in March", "Due 2026-03-15", "Ready next week"];
+    for (const text of samples) {
+      const errors = errorsFor((draft) => (draft.planA.questions = [text]));
+      expect(errors.some((line) => line.includes("must not include hours, prices or dates")), text).toBe(true);
+    }
   });
 
-  it("rejects shared deliverables that link to different requirements", () => {
-    const result = run((draft) => {
-      draft.planB.deliverables.push({ title: "Booking request form", linksTo: "Contact details" });
+  it("never reintroduces an excluded item or treats agreed scope as unresolved", () => {
+    const reintroduced = errorsFor((draft) => {
+      draft.planA.deliverables[0] = { title: "Online payment form", linksTo: "Booking flow" };
     });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors.join(" ")).toContain("same requirement in both plans");
-  });
-
-  it("rejects plan dependencies that differ", () => {
-    const result = run((draft) => {
-      draft.planB.dependencies.push("Content supplier");
+    expect(reintroduced.some((line) => line.includes("reintroduces excluded"))).toBe(true);
+    const reproposed = errorsFor((draft) => {
+      draft.planA.deliverables[0] = { title: "Content supplied by client", linksTo: "Booking flow" };
     });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors.join(" ")).toContain("same dependencies");
-  });
-
-  it("rejects a plan with no unique deliverable", () => {
-    const result = run((draft) => {
-      draft.planB.deliverables = structuredClone(draft.planA.deliverables);
+    expect(reproposed.some((line) => line.includes("re-proposes agreed"))).toBe(true);
+    const unresolved = errorsFor((draft) => {
+      draft.planA.questions = ["Who writes the content supplied by client?"];
     });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors.join(" ")).toContain("at least one deliverable");
+    expect(unresolved.some((line) => line.includes("treats agreed"))).toBe(true);
+    const decisionLinks = errorsFor((draft) => {
+      draft.planA.deliverables[0] = { title: "Enquiry form", linksTo: "Booking flow / extra" };
+    });
+    expect(decisionLinks.length).toBeGreaterThan(0);
   });
-
-  it.each(["2 hours", "£450", "March 2027", "12/03/2027", "next week"])(
-    "rejects a plan that contains %s",
-    (phrase) => {
-      const result = run((draft) => {
-        draft.planA.acceptance.push(`Ready in ${phrase}.`);
-      });
-      expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.errors.join(" ")).toContain("hours, prices or dates");
-    },
-  );
 });

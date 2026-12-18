@@ -4,42 +4,35 @@
   "attempts": 0,
   "saved": false,
   "sample": true,
-  "requirements": [
+  "claims": [
+    {
+      "id": "content",
+      "category": "content",
+      "title": "Client provides the menu",
+      "quote": "We will provide the menu.",
+      "start": 89,
+      "end": 114,
+      "status": "stated",
+      "scope": "first_version",
+      "value": "Client provides the menu",
+      "reason": "Offline rules fallback: sentence-level keyword extraction, not AI.",
+      "source": "request"
+    },
     {
       "id": "booking",
-      "decisionKey": "booking",
+      "category": "booking",
       "title": "Booking flow",
-      "value": "A booking flow, enquiry or live slots",
-      "status": "Unclear",
       "quote": "Customers should be able to book tables soon.",
-      "source": "request",
-      "reason": "\"soon\" leaves the outcome open."
-    }
-  ],
-  "facts": [
-    {
-      "id": "fact-booking-0",
-      "key": "booking",
-      "decisionKey": "booking",
-      "title": "Booking flow",
-      "value": "A booking flow, enquiry or live slots",
-      "status": "Unclear",
-      "quote": "Customers should be able to book tables soon.",
-      "start": 49,
-      "end": 96,
-      "reason": "\"soon\" leaves the outcome open.",
+      "start": 43,
+      "end": 88,
+      "status": "open",
+      "scope": "unspecified",
+      "value": "Booking approach not decided",
+      "reason": "Offline rules fallback: sentence-level keyword extraction, not AI.",
       "source": "request"
     }
   ],
-  "vagueTerms": [
-    {
-      "id": "vague-soon-0",
-      "phrase": "soon",
-      "explanation": "No date. \"Soon\" could mean next week or next quarter.",
-      "decisionKey": "launch"
-    }
-  ],
-  "forks": [],
-  "notice": "Sample request. Rule-based result only, not an AI call on your text. Configure an AI provider to analyse any request.",
+  "warnings": [],
+  "notice": "Sample request checked with the limited rules fallback, not an AI call on the text.",
   "analysedAt": "2026-12-15T10:00:00.000Z"
 }

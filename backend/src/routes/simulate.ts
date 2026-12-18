@@ -14,13 +14,46 @@ import { validateSimulation } from "../validators/simulate.js";
 
 export const simulateRouter = Router();
 
-function templateResponse(notice: string) {
+function templatePlans(context: SimulateRequest): SimulationDraft {
+  const title = context.decision.title;
+  const source = title;
+  const sharedDependencies = context.related.slice(0, 2).map((item) => item.title);
+  const sharedDecisions: string[] = [];
+  return {
+    planA: {
+      title: `${title}: keep the current direction`,
+      deliverables: [
+        { title: `${title} standard build`, linksTo: source },
+        { title: `${title} handover notes`, linksTo: source },
+      ],
+      dependencies: sharedDependencies,
+      newDecisions: sharedDecisions,
+      questions: [`Can the client confirm the standard ${title.toLowerCase()} outcome?`],
+      risks: ["Template hypothesis only. It is not AI-checked and changes nothing until approved."],
+      acceptance: [`The client confirms the standard ${title.toLowerCase()} outcome in writing.`],
+    },
+    planB: {
+      title: `${title}: choose the alternative outcome`,
+      deliverables: [
+        { title: `${title} alternative build`, linksTo: source },
+        { title: `${title} alternative handover notes`, linksTo: source },
+      ],
+      dependencies: sharedDependencies,
+      newDecisions: sharedDecisions,
+      questions: [`Which alternative ${title.toLowerCase()} outcome does the client want?`],
+      risks: ["Template hypothesis only. It is not AI-checked and changes nothing until approved."],
+      acceptance: [`The client confirms the alternative ${title.toLowerCase()} outcome in writing.`],
+    },
+  };
+}
+
+function templateResponse(context: SimulateRequest, notice: string) {
   return {
     source: "template" as const,
     engine: "rules" as const,
     provider: "rules" as const,
     attempts: 0,
-    plans: null,
+    plans: templatePlans(context),
     notice,
     simulatedAt: new Date().toISOString(),
   };
@@ -63,7 +96,7 @@ simulateRouter.post("/", async (request, response) => {
   const context = parsed.data;
   if (aiMode === "rules") {
     response.json(
-      templateResponse("AI is off, so the template plans are shown. Counts and the diff are still computed by code."),
+      templateResponse(context, "AI is off, so the template plans are shown. Counts and the diff are still computed by code."),
     );
     return;
   }
@@ -89,6 +122,7 @@ simulateRouter.post("/", async (request, response) => {
     });
     response.json(
       templateResponse(
+        context,
         "The AI plans broke a scope rule, so the template plans are shown. No excluded or agreed item was changed.",
       ),
     );
@@ -109,7 +143,7 @@ simulateRouter.post("/", async (request, response) => {
           : [],
     });
     response.json(
-      templateResponse("Gemini and Groq did not return usable plans, so the template plans are shown."),
+      templateResponse(context, "Gemini and Groq did not return usable plans, so the template plans are shown."),
     );
   }
 });

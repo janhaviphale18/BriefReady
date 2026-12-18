@@ -1,91 +1,85 @@
 import { z } from "zod";
-import { blockTypes, decisionKeys, statuses } from "../types.js";
+import { claimScopes, claimStatuses, supportVerdicts } from "../types.js";
 
-export const requirementDraftSchema = z.object({
-  decisionKey: z.enum(decisionKeys),
-  status: z.enum(statuses),
-  value: z.string().trim().max(180),
-  quote: z.string().trim().max(600),
-  reason: z.string().trim().max(280),
-});
+const categorySchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(60)
+  .transform((value) => value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "other");
 
-export const vagueTermDraftSchema = z.object({
-  phrase: z.string().trim().min(1).max(80),
-  explanation: z.string().trim().min(1).max(240),
-  decisionKey: z.enum(decisionKeys).optional(),
-});
-
-export const previewBlockSchema = z.object({
-  type: z.enum(blockTypes),
-  label: z.string().trim().min(1).max(80),
-  items: z.array(z.string().trim().min(1).max(40)).max(6).optional(),
-});
-
-export const forkOptionDraftSchema = z.object({
-  id: z.enum(["a", "b"]),
-  title: z.string().trim().min(1).max(80),
-  summary: z.string().trim().min(1).max(240),
-  blocks: z.array(previewBlockSchema).min(2).max(6),
-  workImpact: z.string().trim().min(1).max(240),
-});
-
-export const forkDraftSchema = z.object({
-  decisionKey: z.enum(decisionKeys),
-  question: z.string().trim().min(1).max(240),
-  options: z.array(forkOptionDraftSchema).length(2),
-});
-
-export const factDraftSchema = z.object({
-  key: z.string().trim().min(1).max(60),
-  decisionKey: z.string().trim().min(1).max(60).optional(),
-  title: z.string().trim().min(1).max(120).optional(),
-  status: z.enum(statuses),
-  value: z.string().trim().max(180),
-  quote: z.string().trim().max(600),
-  reason: z.string().trim().max(280),
+export const claimDraftSchema = z.object({
+  category: categorySchema,
+  title: z.string().trim().min(1).max(120),
+  quote: z.string().trim().max(1200).default(""),
+  status: z.enum(claimStatuses),
+  scope: z.enum(claimScopes).default("unspecified"),
+  value: z.string().trim().max(300),
   normalised: z.string().trim().max(80).optional(),
-  refinement: z.boolean().optional(),
+  relatesToDecision: z.string().trim().max(80).optional(),
+  reason: z.string().trim().max(280).default(""),
 });
 
 export const analysisDraftSchema = z.object({
-  requirements: z.array(requirementDraftSchema).max(13),
-  vagueTerms: z.array(vagueTermDraftSchema).max(8),
-  forks: z.array(forkDraftSchema).max(13),
-  facts: z.array(factDraftSchema).max(50).optional(),
+  claims: z.array(claimDraftSchema).max(60),
+});
+
+export const verifyClaimDraftSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(1).max(160),
+  value: z.string().trim().min(1).max(300),
+  category: z.string().trim().min(1).max(60),
+  quote: z.string().trim().min(1).max(1200),
+});
+
+export const verifyDraftSchema = z.object({
+  results: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1).max(80),
+        support: z.enum(supportVerdicts),
+        uncovered: z.string().trim().max(300).default(""),
+        reason: z.string().trim().max(280).default(""),
+      }),
+    )
+    .max(60),
+});
+
+export const replyPatchDraftSchema = z.object({
+  target: z.string().trim().min(1).max(120),
+  category: z.string().trim().max(60).optional(),
+  title: z.string().trim().max(160).optional(),
+  value: z.string().trim().max(400).optional(),
+  quote: z.string().trim().max(1200).default(""),
+  status: z.enum(claimStatuses).optional(),
+  scope: z.enum(claimScopes).optional(),
+  kindHint: z.string().trim().max(40).optional(),
+  reason: z.string().trim().max(280).optional(),
 });
 
 export const replyDraftSchema = z.object({
-  proposals: z.array(requirementDraftSchema).max(8),
-  facts: z.array(factDraftSchema).max(30).optional(),
+  patches: z.array(replyPatchDraftSchema).max(40),
   notice: z.string().trim().max(240).optional(),
 });
 
-const keyRefSchema = z.union([
-  z.string().trim().min(1).max(80),
-  z.object({ key: z.string().trim().min(1).max(80), title: z.string().trim().max(120).optional() }),
-]);
-
-const contextFactSchema = z.object({
-  key: z.string().trim().min(1).max(60),
-  decisionKey: z.string().trim().min(1).max(60).optional(),
-  title: z.string().trim().max(160).optional(),
-  status: z.enum(statuses),
-  value: z.string().trim().max(800),
-  quote: z.string().max(1200).optional(),
-  start: z.number().int().nonnegative().optional(),
-  end: z.number().int().nonnegative().optional(),
-  reason: z.string().max(300).optional(),
-  normalised: z.string().trim().max(80).optional(),
+const replyNodeSchema = z.object({
+  id: z.string().trim().min(1).max(120),
+  type: z.string().trim().max(40).optional(),
+  title: z.string().trim().max(160),
+  detail: z.string().trim().max(800),
+  status: z.string().trim().max(40),
+  category: z.string().trim().max(60).nullable().optional(),
+  quote: z.string().trim().max(1200).optional(),
 });
 
-export const replyContextSchema = z.object({
-  facts: z.array(contextFactSchema).max(80).optional(),
+export const replyRequestSchema = z.object({
+  request: z.string().trim().min(20).max(20000),
+  reply: z.string().trim().min(1).max(20000),
+  nodes: z.array(replyNodeSchema).max(200).default([]),
   messages: z
-    .array(z.object({ role: z.string().trim().max(40).optional(), text: z.string().max(20000) }))
-    .max(20)
-    .optional(),
-  exclusions: z.array(keyRefSchema).max(80).optional(),
-  deferred: z.array(keyRefSchema).max(80).optional(),
+    .array(z.object({ role: z.string().max(40).optional(), text: z.string().max(20000) }))
+    .max(80)
+    .default([]),
 });
 
 const simulateRefSchema = z.object({
@@ -130,29 +124,21 @@ export const analyzeRequestSchema = z.object({
   request: z.string().trim().min(20, "Add at least 20 characters.").max(20000, "Keep the request under 20000 characters."),
 });
 
-export const replyRequestSchema = z.object({
+export const verifyRequestSchema = z.object({
   request: z.string().trim().min(20).max(20000),
-  reply: z.string().trim().min(1, "Add the client reply.").max(20000),
-  requirements: z
-    .array(
-      z.object({
-        decisionKey: z.enum(decisionKeys),
-        status: z.enum(statuses),
-        value: z.string().trim().max(180),
-      }),
-    )
-    .max(13),
-  context: replyContextSchema.optional(),
+  claims: z.array(verifyClaimDraftSchema).min(1).max(60),
 });
 
-export type RequirementDraft = z.infer<typeof requirementDraftSchema>;
-export type VagueTermDraft = z.infer<typeof vagueTermDraftSchema>;
-export type ForkDraft = z.infer<typeof forkDraftSchema>;
+export type ClaimDraftInput = z.infer<typeof claimDraftSchema>;
 export type AnalysisDraft = z.infer<typeof analysisDraftSchema>;
+export type VerifyDraft = z.infer<typeof verifyDraftSchema>;
 export type ReplyDraft = z.infer<typeof replyDraftSchema>;
-export type AnalyzeRequest = z.infer<typeof analyzeRequestSchema>;
+export type ReplyPatchDraft = z.infer<typeof replyPatchDraftSchema>;
 export type ReplyRequest = z.infer<typeof replyRequestSchema>;
+export type AnalyzeRequest = z.infer<typeof analyzeRequestSchema>;
+export type VerifyRequest = z.infer<typeof verifyRequestSchema>;
 export type SimulationDraft = z.infer<typeof simulationDraftSchema>;
 export type SimulationPlanDraft = SimulationDraft["planA"];
 export type SimulateRequest = z.infer<typeof simulateRequestSchema>;
 export type SimulateRef = z.infer<typeof simulateRefSchema>;
+export type ReplyNodeInput = z.infer<typeof replyNodeSchema>;

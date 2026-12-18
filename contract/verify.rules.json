@@ -1,0 +1,12 @@
+{
+  "results": [
+    {
+      "id": "content",
+      "support": "no",
+      "uncovered": "Not checked.",
+      "reason": "Not checked: the verifier is not available in rules mode."
+    }
+  ],
+  "checked": false,
+  "notice": "The verifier was not run. Support shows Not checked and no claim was downgraded."
+}

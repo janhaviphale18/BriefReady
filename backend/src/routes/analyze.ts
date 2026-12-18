@@ -1,28 +1,49 @@
 import { Router } from "express";
-import { analyzeRequestSchema } from "../schemas/index.js";
+import { analyzeRequestSchema, analysisDraftSchema, type AnalysisDraft } from "../schemas/index.js";
 import { HttpError } from "../middleware/errors.js";
-import { aiMode } from "../config.js";
-import { analyseRules, analysisNotice } from "../domain/rules.js";
-import { extractFacts } from "../domain/extractFacts.js";
+import { aiConfigured, aiMode } from "../config.js";
+import { analysisNotice, validateClaims } from "../validators/claims.js";
+import { analyseRules } from "../domain/rulesFallback.js";
 import { findSample } from "../domain/samples.js";
 import { generateJson, LlmUnavailableError } from "../llm/client.js";
 import { analysisJsonSchema } from "../llm/jsonSchema.js";
 import { analyzeSystemPrompt, analyzeUserPrompt } from "../llm/prompts.js";
-import { analysisDraftSchema } from "../schemas/index.js";
-import { validateFacts, mergeFacts } from "../validators/facts.js";
-import { validateAnalysis } from "../validators/analyze.js";
 
 export const analyzeRouter = Router();
+
+function unavailable(error: unknown) {
+  console.warn("Analysis unavailable", {
+    name: error instanceof Error ? error.name : "unknown",
+    attempts: error instanceof LlmUnavailableError ? error.attempts : 0,
+    diagnostics:
+      error instanceof LlmUnavailableError
+        ? error.diagnostics.map((item) => ({
+            provider: item.provider,
+            model: item.model,
+            attempt: item.attempt,
+            status: item.status,
+            category: item.category,
+            durationMs: item.durationMs,
+            hasContent: item.hasContent,
+            jsonParsed: item.jsonParsed,
+            schemaValid: item.schemaValid,
+          }))
+        : [],
+  });
+  return new HttpError(
+    503,
+    "AI_UNAVAILABLE",
+    "Gemini and Groq did not return a usable analysis. Your text is kept. Retry, or add claims by hand.",
+    { keepText: true },
+  );
+}
 
 analyzeRouter.post("/", async (request, response) => {
   const parsed = analyzeRequestSchema.safeParse(request.body);
   if (!parsed.success) {
     throw new HttpError(400, "VALIDATION_ERROR", "Paste a request between 20 and 20000 characters.", {
       keepText: true,
-      issues: parsed.error.issues.map((issue) => ({
-        path: issue.path.join("."),
-        message: issue.message,
-      })),
+      issues: parsed.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
     });
   }
 
@@ -38,10 +59,8 @@ analyzeRouter.post("/", async (request, response) => {
       attempts: 0,
       saved: false,
       sample: Boolean(sample),
-      requirements: result.requirements,
-      facts: result.facts,
-      vagueTerms: result.vagueTerms,
-      forks: result.forks,
+      claims: result.claims,
+      warnings: [],
       notice: analysisNotice(Boolean(sample), false),
       analysedAt,
     });
@@ -49,17 +68,13 @@ analyzeRouter.post("/", async (request, response) => {
   }
 
   try {
-    const generated = await generateJson({
+    const generated = await generateJson<AnalysisDraft>({
       system: analyzeSystemPrompt,
       user: analyzeUserPrompt(text),
       schema: analysisDraftSchema,
       jsonSchema: analysisJsonSchema,
     });
-    const result = validateAnalysis(text, generated.data, generated.provider);
-    const facts = mergeFacts(
-      extractFacts(text),
-      validateFacts(text, generated.data.facts, "request"),
-    );
+    const checked = validateClaims(text, generated.data.claims, generated.provider, "request", analysedAt);
     response.json({
       engine: generated.engine,
       provider: generated.provider,
@@ -67,37 +82,16 @@ analyzeRouter.post("/", async (request, response) => {
       attempts: generated.attempts,
       saved: false,
       sample: false,
-      requirements: result.requirements,
-      facts,
-      vagueTerms: result.vagueTerms,
-      forks: result.forks,
-      notice: result.notice,
+      claims: checked.claims,
+      warnings: checked.warnings,
+      notice: checked.warnings.length > 0 ? `${checked.warnings.length} claim guard${checked.warnings.length === 1 ? "" : "s"} applied.` : "",
       analysedAt,
     });
   } catch (error) {
-    console.warn("Analysis unavailable", {
-      name: error instanceof Error ? error.name : "unknown",
-      attempts: error instanceof LlmUnavailableError ? error.attempts : 0,
-      diagnostics:
-        error instanceof LlmUnavailableError
-          ? error.diagnostics.map((item) => ({
-              provider: item.provider,
-              model: item.model,
-              attempt: item.attempt,
-              status: item.status,
-              category: item.category,
-              durationMs: item.durationMs,
-              hasContent: item.hasContent,
-              jsonParsed: item.jsonParsed,
-              schemaValid: item.schemaValid,
-            }))
-          : [],
-    });
-    throw new HttpError(
-      503,
-      "AI_UNAVAILABLE",
-      "Gemini and Groq did not return a usable analysis. Your text is kept. Retry, or add and edit decisions by hand.",
-      { keepText: true },
-    );
+    throw unavailable(error);
   }
 });
+
+export function analysisRulesForTests(text: string) {
+  return { ...analyseRules(text), aiConfigured };
+}

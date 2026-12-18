@@ -4,6 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import { analyzeRouter } from "./routes/analyze.js";
 import { replyRouter } from "./routes/reply.js";
 import { simulateRouter } from "./routes/simulate.js";
+import { verifyRouter } from "./routes/verify.js";
 import { healthRouter } from "./routes/health.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import { config } from "./config.js";
@@ -26,7 +27,7 @@ export function createApp(): express.Express {
     }),
   );
 
-  app.use(express.json({ limit: "32kb" }));
+  app.use(express.json({ limit: "256kb" }));
 
   const limiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -45,6 +46,7 @@ export function createApp(): express.Express {
 
   app.use("/api/health", healthRouter);
   app.use("/api/analyze", limiter, analyzeRouter);
+  app.use("/api/verify", limiter, verifyRouter);
   app.use("/api/reply", limiter, replyRouter);
   app.use("/api/simulate", limiter, simulateRouter);
 

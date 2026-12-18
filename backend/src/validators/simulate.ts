@@ -13,7 +13,7 @@ const pricePattern = /[£$€]\s*\d|\b\d[\d,.]*\s*(?:pounds?|dollars?|euros?|gbp
 const durationPattern = /\b\d+(?:\.\d+)?\s*(?:hours?|hrs?|days?|weeks?|months?|years?)\b/i;
 const monthPattern =
   /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b|\bmay\s+\d{1,2}\b/i;
-const weekdayPattern = /\b(?:mon|tues?|wed(?:nesday)?|thu(?:rs?day)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b/i;
+const weekdayPattern = /\b(?:mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs?day)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b/i;
 const datePattern = /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\b(?:today|tomorrow|tonight|next week|next month|this week|this month)\b/i;
 
 function norm(value: string): string {
