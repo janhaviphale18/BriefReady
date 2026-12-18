@@ -87,12 +87,20 @@ function orderingFacts(clause: TextSegment): DraftFact[] {
   const text = clause.text;
   const facts: DraftFact[] = [];
   const ordering =
-    /\b(order (?:cakes|food|products?|online)|order online|online order|online ordering|ordering flow|takeaway|take-away|checkout|basket|cart|click and collect|e-?commerce|online shop|want a shop|need a shop|have a shop|a shop on)\b/i.test(
+    /\b(order (?:cakes|food|products?|online)|order online|online orders?|online ordering|ordering flow|takeaway|take-away)\b/i.test(
       text,
     );
   if (ordering) {
-    const value = /\bshop\b/i.test(text) ? "Online shop" : "Online ordering";
-    facts.push(makeDraft("ordering", "Confirmed", value, clause, "The client wants customers to order or shop online."));
+    facts.push(
+      makeDraft("ordering", "Confirmed", "Online ordering", clause, "The client wants customers to order online."),
+    );
+  }
+  const shop =
+    /\b(online shop|web ?shop|want a shop|need a shop|have a shop|a shop on|shop for|sell (?:online|products?|pieces|items?)|e-?commerce|checkout|basket|cart|online store)\b/i.test(
+      text,
+    );
+  if (shop) {
+    facts.push(makeDraft("shop", "Confirmed", "Online shop", clause, "The client wants an online shop."));
   }
   if (/\b(deliver|delivery|shipping|ship|pickup|pick up|collection|click and collect)\b/i.test(text)) {
     const delivery = /\b(deliver|delivery|shipping|ship)\b/i.test(text);

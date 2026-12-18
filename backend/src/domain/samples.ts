@@ -14,6 +14,11 @@ export const samples = [
     label: "Bakery",
     text: "We need a new website for our bakery. People should be able to order cakes online for collection. We also want a gallery and a page about us. The site should launch in March.",
   },
+  {
+    key: "pottery",
+    label: "Pottery studio",
+    text: "We run a pottery studio and need a website. We want people to book classes online and see our workshop timetable. We will send photos of the studio and our class descriptions. We are not sure whether we want a shop yet. Launch is planned for 15 March. We already own the domain potterybarn.co.uk and will host it ourselves.",
+  },
 ] as const;
 
 export function findSample(text: string): (typeof samples)[number] | null {

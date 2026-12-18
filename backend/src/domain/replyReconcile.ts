@@ -1,37 +1,28 @@
-import type {
-  ChangeKind,
-  Engine,
-  OpenItem,
-  Proposal,
-  ScopeChange,
-  ScopeFact,
-} from "../types.js";
-import type { ReplyRequest } from "../schemas/index.js";
+import type { ChangeKind, Engine, OpenItem, Proposal, ScopeChange } from "../types.js";
 import { extractFacts } from "./extractFacts.js";
 import { locateQuote } from "./text.js";
-import { refinementKeys, supportFor } from "./reconcileSupport.js";
+import { refinementKeys, sameConfirmedValue, supportFor } from "./reconcileSupport.js";
 import {
   beforeFor,
-  blockedBy,
   canonical,
   changeKindFor,
   conflictFor,
   excludedKeySet,
   excludedValue,
-  exclusionConflictReason,
-  isClarification,
   titleFor,
   warningsFor,
 } from "./reconcileHelpers.js";
+import {
+  blockedKindFor,
+  blockedOpenItem,
+  carriedOpenItems,
+  deferredOpenItem,
+  type BeforeScope,
+} from "./replyOpenItems.js";
 
 export { changeKindFor } from "./reconcileHelpers.js";
-
-export interface BeforeScope {
-  facts: ScopeFact[];
-  requirements: ReplyRequest["requirements"];
-  exclusions: string[];
-  deferred: string[];
-}
+export { openItemsForFacts } from "./replyOpenItems.js";
+export type { BeforeScope } from "./replyOpenItems.js";
 
 export function scopeChangeFromProposal(proposal: Proposal, reply: string, source: Engine): ScopeChange {
   const located = locateQuote(reply, proposal.quote);
@@ -88,41 +79,9 @@ export function reconcileReply(
   const seen = new Set<string>();
 
   for (const fact of replyFacts) {
-    const title = titleFor(fact.key);
-    if (blockedBy(excluded, fact.key, title)) {
-      openItems.push({
-        key: fact.key,
-        decisionKey: fact.decisionKey,
-        title,
-        kind: "exclusion_conflict",
-        status: fact.status,
-        quote: fact.quote,
-        reason: exclusionConflictReason(title),
-      });
-      continue;
-    }
-    if (blockedBy(deferred, fact.key, title)) {
-      openItems.push({
-        key: fact.key,
-        decisionKey: fact.decisionKey,
-        title,
-        kind: "deferred",
-        status: "Unclear",
-        quote: fact.quote,
-        reason: "You deferred this decision. The reply is kept without changing the graph.",
-      });
-      continue;
-    }
-    if (isClarification(fact)) {
-      openItems.push({
-        key: fact.key,
-        decisionKey: fact.decisionKey,
-        title,
-        kind: "clarification",
-        status: "Unclear",
-        quote: fact.quote,
-        reason: "The reply says this is decided but does not state which outcome. Ask which one applies.",
-      });
+    const blocked = blockedKindFor(fact, excluded, deferred);
+    if (blocked) {
+      openItems.push(blockedOpenItem(fact, blocked.kind, blocked.reason));
       continue;
     }
 
@@ -147,16 +106,17 @@ export function reconcileReply(
     }
     if (seen.has(targetKey)) continue;
     if (prior.status === fact.status) {
-      if (fact.status !== "Confirmed" || canonical(prior.value) === canonical(fact.value)) continue;
+      if (fact.status !== "Confirmed") continue;
+      if (sameConfirmedValue(targetKey, prior, fact)) continue;
     }
     if (prior.status === "Missing" && fact.status === "Missing") continue;
 
-    const targetTitle = targetKey === fact.key ? title : titleFor(targetKey);
+    const targetTitle = targetKey === fact.key ? titleFor(fact.key) : titleFor(targetKey);
     const refinement =
       refinementKeys.has(targetKey) &&
       prior.status === "Confirmed" &&
       fact.status === "Confirmed" &&
-      canonical(prior.value) !== canonical(fact.value);
+      !sameConfirmedValue(targetKey, prior, fact);
     const exclusionReversal = prior.status === "Excluded" && fact.status === "Confirmed";
     const conflict = conflictFor(
       prior.status,
@@ -199,37 +159,10 @@ export function reconcileReply(
       ...(fact.normalised ? { normalised: fact.normalised } : {}),
       ...(refinement ? { refinement: true } : {}),
     });
-    if (fact.status === "Deferred") {
-      openItems.push({
-        key: targetKey,
-        decisionKey: targetKey === fact.key ? fact.decisionKey : targetKey,
-        title: targetTitle,
-        kind: "deferred",
-        status: "Deferred",
-        quote: fact.quote,
-        reason: "This decision is deferred. Keep it open until the client gives a date or outcome.",
-      });
-    }
+    if (fact.status === "Deferred") openItems.push(deferredOpenItem(fact));
   }
 
   const changed = new Set(scopeChanges.map((change) => change.key));
-  for (const fact of before.facts) {
-    if (openItems.length >= 12) break;
-    const title = titleFor(fact.key);
-    if (changed.has(fact.key) || blockedBy(excluded, fact.key, title) || blockedBy(deferred, fact.key, title)) {
-      continue;
-    }
-    if (fact.status !== "Unclear" && fact.status !== "Missing") continue;
-    openItems.push({
-      key: fact.key,
-      decisionKey: fact.decisionKey,
-      title: fact.title,
-      kind: fact.status === "Missing" ? "missing" : "open",
-      status: fact.status,
-      quote: fact.quote,
-      reason: fact.reason,
-    });
-  }
-
+  openItems.push(...carriedOpenItems(before, changed, openItems.length));
   return { scopeChanges, openItems };
 }

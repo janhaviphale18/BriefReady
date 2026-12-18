@@ -10,6 +10,7 @@ export {
   legacyKeyForAtomic,
   readReplyDetails,
   readReplyRules,
+  replyBefore,
   type ReplyDetails,
 } from "./replyDetails.js";
 export { scopeChangeFromProposal } from "./replyReconcile.js";

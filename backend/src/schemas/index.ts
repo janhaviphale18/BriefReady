@@ -68,19 +68,20 @@ const keyRefSchema = z.union([
 const contextFactSchema = z.object({
   key: z.string().trim().min(1).max(60),
   decisionKey: z.string().trim().min(1).max(60).optional(),
-  title: z.string().trim().max(120).optional(),
+  title: z.string().trim().max(160).optional(),
   status: z.enum(statuses),
-  value: z.string().trim().max(180),
+  value: z.string().trim().max(800),
   quote: z.string().max(1200).optional(),
   start: z.number().int().nonnegative().optional(),
   end: z.number().int().nonnegative().optional(),
-  reason: z.string().max(280).optional(),
+  reason: z.string().max(300).optional(),
+  normalised: z.string().trim().max(80).optional(),
 });
 
 export const replyContextSchema = z.object({
   facts: z.array(contextFactSchema).max(80).optional(),
   messages: z
-    .array(z.object({ role: z.string().trim().max(40).optional(), text: z.string().max(8000) }))
+    .array(z.object({ role: z.string().trim().max(40).optional(), text: z.string().max(20000) }))
     .max(20)
     .optional(),
   exclusions: z.array(keyRefSchema).max(80).optional(),
@@ -96,7 +97,7 @@ const simulateRefSchema = z.object({
 export const simulateRequestSchema = z.object({
   decision: z.object({
     id: z.string().trim().min(1).max(80),
-    key: z.string().trim().min(1).max(40).nullable().optional(),
+    key: z.string().trim().min(1).max(60).nullable().optional(),
     title: z.string().trim().min(1).max(160),
     question: z.string().trim().max(240).optional(),
   }),
@@ -131,7 +132,7 @@ export const analyzeRequestSchema = z.object({
 
 export const replyRequestSchema = z.object({
   request: z.string().trim().min(20).max(20000),
-  reply: z.string().trim().min(1, "Add the client reply.").max(8000),
+  reply: z.string().trim().min(1, "Add the client reply.").max(20000),
   requirements: z
     .array(
       z.object({

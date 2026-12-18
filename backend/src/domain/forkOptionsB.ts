@@ -1,0 +1,176 @@
+import { option, type ForkOptionMap } from "./forkOption.js";
+
+export const forkOptionsB: Pick<
+  ForkOptionMap,
+  "content" | "accounts" | "notifications" | "cancellation" | "style" | "hosting" | "updates"
+> = {
+  content: [
+    option(
+      "a",
+      "Client supplies",
+      "The client writes the copy and provides photos and the menu.",
+      [
+        { type: "gallery", label: "Supplied assets", items: ["Menu", "Photos", "About text"] },
+        { type: "note", label: "Final copy needed before build" },
+        { type: "button", label: "Upload content" },
+      ],
+      "Low: the freelancer places content, but waits for it.",
+    ),
+    option(
+      "b",
+      "Freelancer writes",
+      "The freelancer writes the copy and sources suitable photos.",
+      [
+        { type: "gallery", label: "Draft content", items: ["Home copy", "Menu copy", "Photo set"] },
+        { type: "price", label: "Copywriting quoted separately" },
+        { type: "button", label: "Approve copy" },
+      ],
+      "High: interviews, drafts, photo licensing and two review rounds.",
+    ),
+  ],
+  accounts: [
+    option(
+      "a",
+      "No accounts",
+      "Visitors use the site without signing in.",
+      [
+        { type: "note", label: "No password or profile" },
+        { type: "button", label: "Continue" },
+        { type: "note", label: "Bookings use a name and email" },
+      ],
+      "Low: no account screens, reset flow or stored profile data.",
+    ),
+    option(
+      "b",
+      "Customer accounts",
+      "Customers create an account to manage their activity.",
+      [
+        { type: "field", label: "Email address" },
+        { type: "field", label: "Password" },
+        { type: "button", label: "Create account" },
+        { type: "note", label: "Password reset required" },
+      ],
+      "High: sign-in, reset, account screens and privacy work.",
+    ),
+  ],
+  notifications: [
+    option(
+      "a",
+      "On-screen only",
+      "The confirmation appears on screen and nowhere else.",
+      [
+        { type: "note", label: "Booking confirmed on screen" },
+        { type: "button", label: "Done" },
+      ],
+      "Low: no email service or deliverability testing.",
+    ),
+    option(
+      "b",
+      "Email confirmation",
+      "The customer and the client both receive an email.",
+      [
+        { type: "field", label: "Email address" },
+        { type: "button", label: "Send confirmation" },
+        { type: "note", label: "Check junk folder" },
+      ],
+      "Medium: email templates, sending domain and delivery checks.",
+    ),
+  ],
+  cancellation: [
+    option(
+      "a",
+      "Call to cancel",
+      "Customers cancel by phone and the client updates the diary.",
+      [
+        { type: "note", label: "Cancellation by phone" },
+        { type: "button", label: "Call us" },
+        { type: "note", label: "No refund automation" },
+      ],
+      "Low: a policy and a manual process.",
+    ),
+    option(
+      "b",
+      "Cancel online",
+      "Customers cancel or reschedule from their confirmation.",
+      [
+        { type: "field", label: "Booking reference" },
+        { type: "button", label: "Cancel booking" },
+        { type: "note", label: "Refund rules apply" },
+      ],
+      "High: cancellation windows, refunds and diary updates.",
+    ),
+  ],
+  style: [
+    option(
+      "a",
+      "Quiet and editorial",
+      "A calm layout with generous space and restrained type.",
+      [
+        { type: "gallery", label: "Quiet direction", items: ["Warm paper", "Large type", "Few effects"] },
+        { type: "note", label: "Photography carries the page" },
+        { type: "button", label: "View menu" },
+      ],
+      "Medium: custom typography and a considered photo crop.",
+    ),
+    option(
+      "b",
+      "Bold and image-led",
+      "A high-contrast layout with large images and movement.",
+      [
+        { type: "gallery", label: "Bold direction", items: ["Full-bleed photos", "Bright accents", "Motion"] },
+        { type: "note", label: "Needs strong photography" },
+        { type: "button", label: "Book now" },
+      ],
+      "High: art direction, motion and more review rounds.",
+    ),
+  ],
+  hosting: [
+    option(
+      "a",
+      "Existing host",
+      "The site stays on the hosting and domain the client already pays for.",
+      [
+        { type: "note", label: "Existing domain" },
+        { type: "note", label: "Existing host login needed" },
+        { type: "button", label: "Connect" },
+      ],
+      "Medium: access, DNS and an unfamiliar hosting setup.",
+    ),
+    option(
+      "b",
+      "New managed host",
+      "The site moves to a managed host chosen for this build.",
+      [
+        { type: "note", label: "New hosting account" },
+        { type: "price", label: "Monthly hosting cost" },
+        { type: "button", label: "Set up hosting" },
+      ],
+      "Medium: a new account, DNS migration and a small monthly cost.",
+    ),
+  ],
+  updates: [
+    option(
+      "a",
+      "Freelancer updates",
+      "The freelancer makes changes on request after launch.",
+      [
+        { type: "note", label: "Email change requests" },
+        { type: "price", label: "Updates billed hourly" },
+        { type: "button", label: "Request a change" },
+      ],
+      "Low: no editing interface, but the client depends on you.",
+    ),
+    option(
+      "b",
+      "Client edits",
+      "The client edits pages through a content management system.",
+      [
+        { type: "field", label: "Page title" },
+        { type: "field", label: "Body text" },
+        { type: "button", label: "Publish" },
+        { type: "note", label: "Training and permissions needed" },
+      ],
+      "High: CMS setup, content modelling and training.",
+    ),
+  ],
+};

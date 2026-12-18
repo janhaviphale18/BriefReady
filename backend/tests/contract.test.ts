@@ -38,5 +38,6 @@ describe("backend contract fixtures", () => {
     expect(response.status).toBe(200);
     expect(Object.keys(response.body).sort()).toEqual(Object.keys(readContract("health.rules.json")).sort());
     expect(response.body.extraction).toBe("rules");
+    expect(response.body.savedSamples).toBe(readContract("health.rules.json").savedSamples);
   });
 });

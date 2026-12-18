@@ -57,12 +57,26 @@ export function beforeFor(
   key: string,
   facts: Map<string, ScopeFact>,
   requirements: Map<string, ReplyRequest["requirements"][number]>,
-): { status: Status; value: string; quote: string } {
+): { status: Status; value: string; quote: string; normalised?: string } {
   const direct = facts.get(key);
-  if (direct) return { status: direct.status, value: direct.value, quote: direct.quote };
+  if (direct) {
+    return {
+      status: direct.status,
+      value: direct.value,
+      quote: direct.quote,
+      ...(direct.normalised ? { normalised: direct.normalised } : {}),
+    };
+  }
   const legacy = legacyGroupKey(key);
   const fromFacts = legacy ? [...facts.values()].find((fact) => fact.decisionKey === legacy) : undefined;
-  if (fromFacts) return { status: fromFacts.status, value: fromFacts.value, quote: fromFacts.quote };
+  if (fromFacts) {
+    return {
+      status: fromFacts.status,
+      value: fromFacts.value,
+      quote: fromFacts.quote,
+      ...(fromFacts.normalised ? { normalised: fromFacts.normalised } : {}),
+    };
+  }
   const requirement = legacy ? requirements.get(legacy) : undefined;
   if (requirement) return { status: requirement.status, value: requirement.value, quote: "" };
   return { status: "Missing", value: "Not decided", quote: "" };

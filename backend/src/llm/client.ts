@@ -1,32 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type { ZodType } from "zod";
-import {
-  activeFallbackModel,
-  activePrimaryModel,
-  config,
-  fallbackModelFor,
-  modelFor,
-  providerConfigured,
-} from "../config.js";
+import { activeFallbackModel, activePrimaryModel, config } from "../config.js";
 import type { AiProvider } from "../types.js";
-import {
-  ProviderError,
-  providers,
-  redactSecrets,
-  type ProviderAdapter,
-} from "./providers.js";
+import { attemptOnce, timeoutFailure } from "./attempt.js";
+import { backoffDelay, buildAttemptPlan, nextEligibleStep, wait } from "./attemptPlan.js";
+import type { AttemptOutcome, AttemptStep, GenerateOptions } from "./attemptTypes.js";
+import { providers, type ProviderAdapter } from "./providers.js";
 
-export interface GenerateOptions<T> {
-  system: string;
-  user: string;
-  schema: ZodType<T>;
-  jsonSchema: unknown;
-}
-
-export interface AttemptStep {
-  provider: AiProvider;
-  model: string;
-}
+export type { AttemptStep, GenerateOptions } from "./attemptTypes.js";
 
 export interface AttemptDiagnostic {
   requestId: string;
@@ -66,187 +46,6 @@ export class LlmUnavailableError extends Error {
     this.attempts = attempts;
     this.diagnostics = diagnostics;
   }
-}
-
-type AttemptOutcome<T> =
-  | { ok: true; data: T }
-  | {
-      ok: false;
-      status: number | null;
-      code: string;
-      message: string;
-      retryable: boolean;
-      retryAfterMs: number | null;
-      hasContent: boolean;
-      jsonParsed: boolean;
-    };
-
-const maxBackoffMs = 8000;
-const maxRetryAfterMs = 15000;
-
-function dedupePlan(steps: AttemptStep[]): AttemptStep[] {
-  const seen = new Set<string>();
-  return steps.filter((step) => {
-    const key = `${step.provider}:${step.model}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-export function buildAttemptPlan(): AttemptStep[] {
-  const primary = config.AI_PRIMARY_PROVIDER;
-  const fallback = config.AI_FALLBACK_PROVIDER;
-  const hasPrimary = providerConfigured[primary];
-  const hasFallback = fallback !== "none" && fallback !== primary && providerConfigured[fallback];
-
-  if (hasPrimary && hasFallback) {
-    return dedupePlan([
-      { provider: primary, model: modelFor(primary) },
-      { provider: fallback, model: modelFor(fallback) },
-    ]);
-  }
-
-  const provider = hasPrimary ? primary : hasFallback ? fallback : null;
-  if (!provider) return [];
-
-  return dedupePlan([
-    { provider, model: modelFor(provider) },
-    { provider, model: fallbackModelFor(provider) },
-  ]);
-}
-
-function wait(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
-function backoffDelay(attempt: number, retryAfterMs: number | null): number {
-  const exponential = Math.min(maxBackoffMs, 500 * 2 ** Math.min(4, Math.max(0, attempt - 1)));
-  const jittered = exponential * (0.7 + Math.random() * 0.6);
-  return Math.round(Math.min(maxRetryAfterMs, retryAfterMs ?? jittered));
-}
-
-function timeoutFailure(): Extract<AttemptOutcome<never>, { ok: false }> {
-  return {
-    ok: false,
-    status: null,
-    code: "TIMEOUT",
-    message: `No response within ${config.AI_TIMEOUT_MS} ms`,
-    retryable: true,
-    retryAfterMs: null,
-    hasContent: false,
-    jsonParsed: false,
-  };
-}
-
-function failureFromError(error: unknown, timedOut: boolean): Extract<AttemptOutcome<never>, { ok: false }> {
-  if (error instanceof ProviderError) {
-    return {
-      ok: false,
-      status: error.status,
-      code: error.code,
-      message: error.message,
-      retryable: error.retryable,
-      retryAfterMs: error.retryAfterMs,
-      hasContent: false,
-      jsonParsed: false,
-    };
-  }
-  if (timedOut) {
-    return timeoutFailure();
-  }
-  return {
-    ok: false,
-    status: null,
-    code: "NETWORK",
-    message:
-      typeof error === "string"
-        ? redactSecrets(error).replace(/\s+/g, " ").slice(0, 400)
-        : error instanceof Error
-          ? redactSecrets(error.message).replace(/\s+/g, " ").slice(0, 400)
-          : "Request failed",
-    retryable: true,
-    retryAfterMs: null,
-    hasContent: false,
-    jsonParsed: false,
-  };
-}
-
-async function attemptOnce<T>(
-  adapter: ProviderAdapter,
-  step: AttemptStep,
-  options: GenerateOptions<T>,
-  signal: AbortSignal,
-): Promise<AttemptOutcome<T>> {
-  let text: string;
-  try {
-    text = await adapter.call({
-      model: step.model,
-      system: options.system,
-      user: options.user,
-      jsonSchema: options.jsonSchema,
-      signal,
-    });
-  } catch (error) {
-    return failureFromError(error, signal.aborted);
-  }
-
-  if (!text.trim()) {
-    return {
-      ok: false,
-      status: null,
-      code: "EMPTY_RESPONSE",
-      message: "The provider returned no content.",
-      retryable: true,
-      retryAfterMs: null,
-      hasContent: false,
-      jsonParsed: false,
-    };
-  }
-
-  let parsedJson: unknown;
-  try {
-    parsedJson = JSON.parse(text);
-  } catch {
-    return {
-      ok: false,
-      status: null,
-      code: "INVALID_JSON",
-      message: "The provider did not return valid JSON.",
-      retryable: true,
-      retryAfterMs: null,
-      hasContent: true,
-      jsonParsed: false,
-    };
-  }
-
-  const parsed = options.schema.safeParse(parsedJson);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      status: null,
-      code: "SCHEMA_MISMATCH",
-      message: "The provider output failed Zod validation.",
-      retryable: true,
-      retryAfterMs: null,
-      hasContent: true,
-      jsonParsed: true,
-    };
-  }
-
-  return { ok: true, data: parsed.data };
-}
-
-function nextEligibleStep(
-  plan: AttemptStep[],
-  fromIndex: number,
-  abandoned: Set<AiProvider>,
-): AttemptStep | null {
-  for (let index = fromIndex + 1; index < plan.length; index += 1) {
-    const candidate = plan[index];
-    if (candidate && !abandoned.has(candidate.provider)) return candidate;
-  }
-  return null;
 }
 
 export async function generateJson<T>(
@@ -381,3 +180,5 @@ export const providerModels = {
   primary: activePrimaryModel,
   fallback: activeFallbackModel,
 };
+
+export { buildAttemptPlan };

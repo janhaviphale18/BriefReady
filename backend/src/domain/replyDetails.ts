@@ -3,7 +3,7 @@ import type { ReplyRequest } from "../schemas/index.js";
 import { decisionByKey } from "./decisions.js";
 import { extractFacts } from "./extractFacts.js";
 import { valueForDecision } from "./decisionValues.js";
-import { reconcileReply } from "./replyReconcile.js";
+import { reconcileReply, type BeforeScope } from "./replyReconcile.js";
 import { buildProposal } from "../validators/proposal.js";
 
 export function legacyKeyForAtomic(key: string): DecisionKey | null {
@@ -57,11 +57,7 @@ function contextFactKeys(values: Array<string | { key: string; title?: string }>
   return keys;
 }
 
-export function readReplyDetails(
-  reply: string,
-  current: ReplyRequest["requirements"],
-  context?: ReplyRequest["context"],
-): ReplyDetails {
+export function replyBefore(current: ReplyRequest["requirements"], context?: ReplyRequest["context"]): BeforeScope {
   const contextFacts: ScopeFact[] = (context?.facts ?? []).map((fact) => ({
     id: fact.key,
     key: fact.key,
@@ -74,13 +70,22 @@ export function readReplyDetails(
     end: fact.end ?? 0,
     reason: fact.reason ?? "",
     source: "request" as const,
+    ...(fact.normalised ? { normalised: fact.normalised } : {}),
   }));
-  const before = {
+  return {
     facts: contextFacts,
     requirements: current,
     exclusions: contextFactKeys(context?.exclusions),
     deferred: contextFactKeys(context?.deferred),
   };
+}
+
+export function readReplyDetails(
+  reply: string,
+  current: ReplyRequest["requirements"],
+  context?: ReplyRequest["context"],
+): ReplyDetails {
+  const before = replyBefore(current, context);
   const reconciled = reconcileReply(reply, before, "rules");
   const currentByKey = new Map(current.map((item) => [item.decisionKey, item]));
   const proposals: Proposal[] = [];
@@ -95,26 +100,30 @@ export function readReplyDetails(
     const beforeValue = change.before.status === "Missing" ? (prior?.value ?? "Not decided") : change.before.value;
     const proposalStatus: Proposal["after"]["status"] =
       change.after.status === "Deferred" ? "Unclear" : change.after.status;
-    const afterValue = valueForDecision(legacyKey, change.quote, proposalStatus);
+    const afterValue =
+      change.after.value.trim() || valueForDecision(legacyKey, change.quote, proposalStatus);
+    const proposal = buildProposal({
+      decisionKey: legacyKey,
+      title: decision.title,
+      before: { status: beforeStatus, value: beforeValue },
+      afterStatus: proposalStatus,
+      afterValue,
+      quote: change.quote,
+      reason:
+        change.after.status === "Confirmed"
+          ? "The client's reply states this directly."
+          : change.after.status === "Excluded"
+            ? "The reply explicitly rules this out."
+            : change.after.status === "Deferred"
+              ? "The reply defers this decision."
+              : "The reply is hedged or incomplete.",
+      rejectedPrior: change.rejectedPrior,
+      source: "rules",
+    });
     proposals.push(
-      buildProposal({
-        decisionKey: legacyKey,
-        title: decision.title,
-        before: { status: beforeStatus, value: beforeValue },
-        afterStatus: proposalStatus,
-        afterValue,
-        quote: change.quote,
-        reason:
-          change.after.status === "Confirmed"
-            ? "The client's reply states this directly."
-            : change.after.status === "Excluded"
-              ? "The reply explicitly rules this out."
-              : change.after.status === "Deferred"
-                ? "The reply defers this decision."
-                : "The reply is hedged or incomplete.",
-        rejectedPrior: change.rejectedPrior,
-        source: "rules",
-      }),
+      change.refinement
+        ? { ...proposal, warnings: change.warnings, conflict: change.conflict, refinement: true }
+        : proposal,
     );
     usedLegacy.add(legacyKey);
     if (proposals.length >= 8) break;

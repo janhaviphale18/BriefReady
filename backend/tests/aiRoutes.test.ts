@@ -195,4 +195,48 @@ describe("AI route integration with mocked providers", () => {
     expect(response.body.proposals[0].decisionKey).toBe("booking");
     expect(response.body.proposals[0].source).toBe("gemini");
   });
+
+  it("carries exclusion conflicts and deferrals from LLM facts into open items", async () => {
+    const reply = "We need online ordering. We'll decide the booking flow later.";
+    gemini.generateContent.mockResolvedValue({
+      text: JSON.stringify({
+        proposals: [],
+        facts: [
+          {
+            key: "ordering",
+            decisionKey: "ordering",
+            title: "Ordering flow",
+            status: "Confirmed",
+            value: "Online ordering",
+            quote: "We need online ordering.",
+            reason: "The reply asks for online ordering.",
+          },
+          {
+            key: "booking",
+            decisionKey: "booking",
+            title: "Booking flow",
+            status: "Deferred",
+            value: "Booking flow deferred",
+            quote: "We'll decide the booking flow later.",
+            reason: "The reply postpones booking.",
+          },
+        ],
+      }),
+    });
+
+    const response = await request(app).post("/api/reply").send({
+      request: demoRequest,
+      reply,
+      requirements: [],
+      context: { exclusions: [{ key: "ordering", title: "Ordering flow" }] },
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.openItems).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: "ordering", kind: "exclusion_conflict" }),
+        expect.objectContaining({ key: "booking", kind: "deferred", status: "Deferred" }),
+      ]),
+    );
+  });
 });

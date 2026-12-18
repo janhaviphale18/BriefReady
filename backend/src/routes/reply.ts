@@ -2,9 +2,9 @@ import { Router } from "express";
 import { replyRequestSchema } from "../schemas/index.js";
 import { HttpError } from "../middleware/errors.js";
 import { aiMode } from "../config.js";
-import { readReplyDetails, replyNotice, valueForDecision } from "../domain/rules.js";
-import { scopeChangeFromProposal } from "../domain/replyReconcile.js";
-import type { Proposal, ScopeChange } from "../types.js";
+import { readReplyDetails, replyBefore, replyNotice, valueForDecision } from "../domain/rules.js";
+import { openItemsForFacts, scopeChangeFromProposal } from "../domain/replyReconcile.js";
+import type { OpenItem, Proposal, ScopeChange } from "../types.js";
 import { generateJson, LlmUnavailableError } from "../llm/client.js";
 import { replyJsonSchema } from "../llm/jsonSchema.js";
 import { replySystemPrompt, replyUserPrompt } from "../llm/prompts.js";
@@ -24,6 +24,34 @@ function mergeChanges(base: ScopeChange[], extra: ScopeChange[], source: ScopeCh
     keys.add(change.key);
   }
   return merged;
+}
+
+function replyOutcomeNotice(details: {
+  proposals: unknown[];
+  scopeChanges: unknown[];
+  facts: unknown[];
+  openItems: unknown[];
+}): string {
+  if (details.proposals.length > 0) return "";
+  if (details.openItems.length > 0) {
+    return `${details.openItems.length} item${details.openItems.length === 1 ? "" : "s"} kept open. Nothing was applied automatically.`;
+  }
+  if (details.facts.length > 0) {
+    return "No scope change. The reply repeats what is already agreed or adds nothing new.";
+  }
+  return replyNotice(details.proposals);
+}
+
+function mergeOpenItems(base: OpenItem[], extra: OpenItem[]): OpenItem[] {
+  const merged = [...base];
+  const seen = new Set(base.map((item) => `${item.key}:${item.kind}`));
+  for (const item of extra) {
+    const id = `${item.key}:${item.kind}`;
+    if (seen.has(id)) continue;
+    merged.push(item);
+    seen.add(id);
+  }
+  return merged.slice(0, 20);
 }
 
 export const replyRouter = Router();
@@ -69,7 +97,7 @@ replyRouter.post("/", async (request, response) => {
       facts: details.facts,
       scopeChanges: details.scopeChanges,
       openItems: details.openItems,
-      notice: replyNotice(details.proposals),
+      notice: replyOutcomeNotice(details),
       readAt: new Date().toISOString(),
     });
     return;
@@ -121,7 +149,9 @@ replyRouter.post("/", async (request, response) => {
         ...proposal,
         after: {
           status: change.after.status,
-          value: valueForDecision(proposal.decisionKey, change.quote, change.after.status),
+          value:
+            change.after.value.trim() ||
+            valueForDecision(proposal.decisionKey, change.quote, change.after.status),
         },
         warnings: change.warnings,
         conflict: change.conflict,
@@ -130,6 +160,10 @@ replyRouter.post("/", async (request, response) => {
     });
     const proposals = matchedProposals.length > 0 ? matchedProposals : deterministic.proposals;
     const facts = [...deterministic.facts, ...deterministicFacts, ...llmFacts];
+    const openItems = mergeOpenItems(
+      deterministic.openItems,
+      openItemsForFacts(llmFacts, replyBefore(requirements, context)),
+    );
     response.json({
       engine: generated.engine,
       provider: generated.provider,
@@ -139,8 +173,10 @@ replyRouter.post("/", async (request, response) => {
       proposals,
       facts,
       scopeChanges,
-      openItems: deterministic.openItems,
-      notice: result.notice,
+      openItems,
+      notice:
+        result.notice ||
+        replyOutcomeNotice({ proposals, scopeChanges, facts, openItems }),
       readAt: new Date().toISOString(),
     });
   } catch (error) {
