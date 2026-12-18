@@ -1,115 +1,73 @@
-# BriefReady progress
+# Progress and verification record
 
 ## Current state
 
-Branch `product-unification` holds the unified BriefReady workspace described in [README.md](../README.md). The work is committed locally only; it has not been pushed, deployed or exercised against live AI provider credentials.
+Branch: `product-unification`. Local repository only; no live URL or Vercel deployment is claimed.
 
-The product now has one seven-stage workspace at `/workspace` (Paste, Label, Graph, Simulate, Reply, Baseline, Drift), one browser-saved project library at `/projects`, permanent redirects from `/scope` and `/briefs`, and a rewritten homepage and documentation set. The previous separate brief workflow and its non-product landing sections were removed.
+The root-cause remediation is implemented locally across backend, frontend, contracts, tests, evaluation fixtures and docs. Commits are made locally in logical batches; nothing has been pushed.
 
-## What changed in this pass
+## Root-cause outcomes
 
-### Product surface
+| Item | Outcome | Main evidence |
+|---|---|---|
+| RC1 | AI mode model is sole extractor; rules extractor removed from AI analysis/reply branches; rules only in `LLM_MODE=rules` or explicitly labelled template/fallback; architecture test prevents rules imports in AI branches; limits documented. | `backend/src/routes/analyze.ts`, `reply.ts`, `backend/tests/architecture.test.ts`, `docs/ai-disclosure.md` |
+| RC2 | Open claim schema with human titles, exact quotes/offsets, statuses, scopes, values and optional hints; unknown categories own nodes; raw-key/camelCase titles rejected; decision library suggestions are suggestion-only; exclusions/deferrals only cover named items; no `"pages"` default fallbacks. | `backend/src/types.ts`, `validators/claims.ts`, `frontend/lib/scope/schema.ts`, `suggestions.ts`, `counts.ts` |
+| RC3 | Separate evidence levels: "Quote found", "Supports the claim (AI-checked)", "Confirmed by you", "Not checked"; one batched verifier call returns support/uncovered/reason; partly/no claims cannot be approved without explicit edit; guards retained and false "about us" hedge fixed. | `backend/src/routes/verify.ts`, `validators/claims.ts`, `frontend/lib/scope/evidence.ts`, `flows.ts`, guard tests |
+| RC4 | Reply model receives node IDs and returns patches against existing IDs or `new`; server derives before values, validates reply quotes, dedupes targets and classifies patches in one shared classifier with nine kinds; reconfirmations/no-ops create no proposal; approved targets require explicit re-approve with history; repeated/rejected messages handled. | `backend/src/domain/replyMatch.ts`, `replyClassify.ts`, `routes/reply.ts`, `frontend/lib/scope/changes.ts`, `flows.ts` |
+| RC5 | Simulation scenarios are stored hypotheses; choosing a plan creates a pending proposal and changes nothing before approval; template fallback labelled; excluded/decided items not simulatable; choosing a newer plan supersedes older pending hypotheses for that decision. | `frontend/lib/scope/scenarios.ts`, `planChoice.ts`, `SimulateStage.tsx`, `backend/src/routes/simulate.ts`, `validators/simulate.ts` |
+| RC6 | Single `counts.ts` defines all sets/counts used by header, panels, receipt, export and tests; every count has tooltip/stage link; template suggestions counted separately and collapsed. | `frontend/lib/scope/counts.ts`, `CountChips.tsx`, `HealthPanel.tsx`, `receipt.ts` |
+| RC7 | Dedicated `DriftStage` with own input/copy, stored client messages with dates/sources, pending risk preview, graph-traversal impact ripple, drift summary, version timeline/comparison, scope-creep summary, client-ready change request and change-order export. | `frontend/components/scope/DriftStage.tsx`, `DriftPanels.tsx`, `lib/scope/impact.ts`, `changeOrder.ts`, `baseline.ts` |
+| RC8 | Approval never silently downgraded; reconfirmations never touch approval; modifying an approved item requires explicit "Accept and re-approve" and keeps prior history; baseline readiness preconditions/warnings; receipts use only client-backed/approved nodes with readable titles, local times and quotes, no IDs/engine/offsets; UTC storage with single local-time formatter. | `frontend/lib/scope/changes.ts`, `baseline.ts`, `receipt.ts`, `format.ts`, `BaselineLeft.tsx`, `BaselineStage.tsx` |
+| RC9 | Canvas forces light colour mode with explicit solid backgrounds and text on node variants, controls, minimap, edges and legend; dagre layered layout with fit on load/filter/focus; dark/light emulated scheme Playwright contrast + axe tests. | `frontend/components/scope/GraphCanvas.tsx`, `globals.css`, `graphTheme.ts`, `tests/e2e/contrast.spec.ts` |
+| RC10 | Fixture-specific regexes removed from production logic; golden evaluation fixtures moved to `evaluation/` and consumed by the local evaluation runner. | `evaluation/`, `scripts/eval-checks.mjs`, `scripts/eval-fixtures.mjs` |
+| RC11 | Legacy `/scope` and `/briefs` redirects preserved; deleted test coverage replaced (including store persistence/migration tests); README and docs rewritten to current state without outdated phase wording. | `frontend/next.config.ts`, `frontend/tests/scope.store.test.ts`, `README.md`, `docs/` |
 
-- Unified navigation under `ScopeShell` with seven stages and a projects library.
-- `/projects` supports create, open, rename (up to 120 characters) and delete against browser storage.
-- `/scope`, `/scope/*`, `/briefs` and `/briefs/*` permanently redirect to `/workspace` or `/projects`.
-- `/workspace` supports `?sample=<key>` to pre-fill a draft only when the draft is empty after hydration.
-- Homepage rewritten around the product: hero, two calls to action, seven-stage strip, six feature cards and a guided example link.
-- Old workspace components, duplicate store, separate brief library and landing feature sections were deleted.
-- All visible extraction labels distinguish AI provider, rules engine, sample and template sources. The workspace displays the website-scope notice and draft-kept status.
+Property coverage includes: no confirmed/approved state without evidence or explicit approval; reconfirmation never changes status; excluding an item never alters its category or unrelated items; baselines are immutable snapshots; plan hypotheses never mutate nodes before approval.
 
-### Domain, rules and API
+## Automated verification record
 
-- Decision catalogue remains 13 keys; atomic fact catalogue has 34 definitions split across `factDataBase.ts` and `factDataExtra.ts`.
-- Rules extraction emits atomic facts, vague terms and fork cards; legacy requirements remain for contract compatibility.
-- Reply reconciliation split into focused modules, emits atomic `scopeChanges` (addition, removal, modification, contradiction, deferral), re-checks facts, and handles exclusion conflicts.
-- A separate `shop` fact is reconciled under `ordering` instead of collapsing all ordering topics together.
-- Repeated normalised dates are suppressed; a moved date is a refinement with no conflict and no warnings.
-- Manual exclusions are protected: frontend reply changes targeting manual exclusions are filtered, `applyProposal` returns `<title> was excluded by you. Reopen it in the graph before applying a client change.`, and exclusion conflicts remain visible as open items.
-- Accepting a client change while on the Drift stage with existing baselines auto-freezes the next baseline, preserves earlier baselines and resets drift; the notice reports the new version.
-- `POST /api/simulate` supports AI-generated plans validated by deterministic semantic rules, one validation-informed retry, and HTTP 200 template fallbacks on provider failure, semantic failure or rules mode. The browser computes the plan diff and counts.
-- Provider orchestration is split into `attemptPlan.ts`, `attempt.ts`, `attemptTypes.ts`, `providerErrors.ts`, `providers.ts` and `client.ts`:
-  - primary and fallback steps when both are configured and distinct, otherwise a single provider's primary/fallback model plan deduplicated by `provider:model`;
-  - per-attempt timeout, retryable status/network/empty-response/JSON/schema handling and non-retryable provider abandonment;
-  - bounded exponential backoff with jitter and capped `Retry-After`;
-  - one extra structured-output retry for the last-step Groq codes `json_validate_failed` and `json_schema_validation_failed`;
-  - at most three model attempts per `generateJson` call;
-  - redacted provider error text and metadata-only failure diagnostics; request and reply text are not logged.
-- `backend/.env.example` documents `RATE_LIMIT_MAX`; defaults remain 20 requests per 15-minute window on the three POST routes.
-
-### Persistence and compatibility
-
-- IndexedDB database `briefready` through Dexie stores projects in `projects` (`id, updatedAt`) and migration metadata in `meta` (`key`).
-- Zustand persists workspace state under `briefready-scope-v1` using Dexie-backed storage.
-- Legacy localStorage keys `briefready-workspace-v1`, `briefready-library-v1` and `briefready-display-name` are left intact; one-time migration converts legacy workspace/library data and stores a completion marker in `meta`.
-- Project JSON export/import remains schema-validated. Markdown receipt export remains deterministic and includes approved, open, excluded, stated, proposed, inferred, template and drift sections.
-
-### Documentation and tests
-
-- Rewrote `README.md`, `docs/architecture.md`, `docs/benchmark.md`, `docs/ai-disclosure.md`, `docs/deployment.md`, `docs/progress.md` and `docs/submission.md` from current code and captured rules-mode output.
-- Added/updated Vitest suites for atomic facts, route fixtures, reconciliation, exclusion conflicts, provider attempt policy, mocked provider fallthrough, simulation semantic retry/fallback, graph health, template graphs, store flows and legacy migration.
-- Expanded Playwright E2E to four tests: homepage/redirects, projects CRUD, the guided bakery journey, and the pottery studio shop/date/export-import flow. Homepage and end-of-bakery-journey checks run axe for serious/critical violations.
-
-## Decisions and invariants
-
-- AI proposes; code checks; the freelancer decides. No extraction or reply result becomes approved scope automatically; approve/exclude/defer/reopen are explicit actions with actor, time and history where applicable.
-- A baseline is immutable. Freezing snapshots messages, nodes and edges, appends a version with parent, approval record and changelog, and never edits an existing baseline.
-- A plain status update cannot set `approved`; approval goes through the approval mutation, and an unanswered open decision cannot be approved until edited.
-- A bare affirmation is answered without a provider call and produces no scope change.
-- If both AI providers fail on analyze or reply, the API returns 503 `AI_UNAVAILABLE`; it does not silently substitute rules or sample output. Simulate is the deliberate exception: it falls back to labelled template plans with HTTP 200.
-- Rules mode is deterministic and offline but is limited pattern extraction, not AI parity; sample matches receive explicit sample wording.
-- `frontend/lib/scope/templates.ts` is static template data (603 lines) and is exempt from the 250-line file target. Every other source/test file stays under 250 lines (largest non-template file is currently 245 lines).
-- A repository comment gate excludes `frontend/next-env.d.ts` and build directories and requires zero comments in scanned source/config/test files.
-- Provider keys remain backend-only. `/api/health` exposes configuration metadata and model names, never secrets.
-- Projects never leave the browser except through explicit API calls (request/analysis in AI mode), JSON export or receipt download. No server database or account exists.
-
-## Source hygiene
-
-- `npm run check:comments`: "No comments found in 173 source file(s)."
-- Line scan of scanned source/test files including E2E specs (excluding build directories and `next-env.d.ts`): `frontend/lib/scope/templates.ts` 603 lines (static data); largest non-template file `backend/tests/validators.test.ts` 245 lines; largest non-template application file `frontend/lib/scope/store.ts` 244 lines.
-- No temporary benchmark scripts/tests remain in the repository.
-
-## Verification record
-
-Fresh local run on 18 December 2026 from this checkout on branch `product-unification`, Node 24, no development servers listening on ports 3000/8080 before the run:
+Latest local run from this checkout:
 
 | Command | Result |
 |---|---|
-| `npm run typecheck` | Passed for backend and frontend. |
-| `npm run lint` | Passed for backend and frontend. |
-| `npm run check:comments` | "No comments found in 173 source file(s)." |
-| `npm test` (backend) | 17 test files passed, 119 tests passed (2.77s). |
-| `npm test` (frontend) | 17 test files passed, 102 tests passed (1.67s). |
-| `npm run build` (backend) | `tsc -p tsconfig.build.json` passed. |
-| `npm run build` (frontend) | Next.js 16.5.1 production build passed; routes `/`, `/projects`, `/workspace`, `/_not-found`. |
-| `npm run test:contract` (backend) | 1 file, 2 tests passed against `contract/analyze.rules.json` / `health.rules.json` shapes. |
-| `npm run test:contract` (frontend) | 1 file, 2 tests passed validating the same fixtures with frontend schemas. |
-| `CI=1 npm --prefix frontend run test:e2e` | 4 Playwright tests passed in 18.7s against fresh servers with backend `LLM_MODE=rules`. |
+| `npm run typecheck` | Backend and frontend strict TypeScript passed. |
+| `npm run lint` | Backend and frontend ESLint passed with no errors or warnings. |
+| `npm run check:comments` | No comments found in 150 scanned source files. |
+| `npm test` | Backend 9 files / 63 tests passed; frontend 14 files / 110 tests passed. |
+| `npm run test:contract` | Backend 1 file / 2 tests passed; frontend 1 file / 5 tests passed. |
+| `npm run build` | Backend `tsc` build and frontend Next.js production build passed. |
+| `npm --prefix frontend run test:e2e` | 7 Playwright tests passed: homepage/redirects, projects CRUD, keyboard-only flow, full Bakery journey, full Pottery journey, dark-scheme contrast/axe, light-scheme contrast/axe. |
+| `npm run verify` | Passed (typecheck, lint, comment gate, unit/route tests, both builds). |
 
-E2E coverage in that run:
+Playwright E2E runs local dev servers in `LLM_MODE=rules`. It verifies rules-mode UI/journeys, contrast and accessibility, not real-provider output.
 
-1. `demo.spec.ts` — homepage product copy, feature cards, `/scope` → `/workspace` redirect, `/briefs` → `/projects` redirect, and axe serious/critical check.
-2. `demo.spec.ts` — projects library create/open, rename and delete.
-3. `scope.spec.ts` — guided bakery example through all seven stages, including undo/redo, Graph search/evidence mode, plan selection, reply accept/reject, baseline v1, drift reply, auto-frozen baseline v2 and axe serious/critical check at the journey end.
-4. `scope.spec.ts` — pottery studio shop reply, repeated 15 March launch date suppressed, baseline and project JSON export/re-import.
+## Real-provider fixture evaluation
 
-Rules-mode reference outputs captured from the running backend and store are recorded in [benchmark.md](benchmark.md); AI payloads, attempt policy and validation rules are recorded in [ai-disclosure.md](ai-disclosure.md).
+Command: `npm run eval:fixtures` (local only; refuses to run when `CI` is set; uses backend credentials; does not log keys or full fixture text).
 
-## Known gaps and unverified items
+Latest run from this checkout:
 
-- **No live AI provider calls verified.** Gemini and Groq behaviour (latency, real rate-limit headers, model availability, structured-output acceptance, prompt adherence, extraction quality) is unverified without credentials. Provider tests use mocked adapters; E2E and benchmark captures use rules mode.
-- **No deployment verified.** No Vercel project, build, function duration or live URL has been exercised. Follow [deployment.md](deployment.md) manually and record real results.
-- **No Lighthouse audit.** Only Playwright axe serious/critical checks on the homepage and end of the bakery journey were run. Manual screen-reader testing was not performed.
-- **Original prompt and Issue IDs unavailable.** The earlier request text and literal Issue IDs are not present in this workspace. Regression coverage exists by feature/defect area, but it cannot honestly be mapped to literal Issue IDs or checked against original issue wording.
-- **Pottery studio wording inferred.** The pottery studio sample text in the repository, including its 15 March and domain/hosting wording, was inferred because the original fixture wording was not supplied.
-- **Rules mode is limited.** Pattern extraction can misclassify overlapping topics; it is labelled as limited extraction and sample results are not AI calls.
-- **Rate limiting is in-memory.** On Vercel/serverless it is per instance and not a global protection; `trust proxy` is 1. The limiter is skipped only under `NODE_ENV=test`.
-- **Browser-local data only.** No sync, accounts or sharing. Clearing site data removes projects unless exported.
-- **Legacy migration has no live upgrade data.** It is covered by repository tests, not by real prior-browser storage outside fixtures.
+| Fixture | Stage | Provider / model | Result | Detail |
+|---|---|---|---|---|
+| Bakery | analyze | gemini / gemini-3.5-flash-lite | PASS | 3 claims checked |
+| Bakery | verify | gemini / gemini-3.5-flash-lite | PASS | 3 quotes checked |
+| Bakery | reply | groq / openai/gpt-oss-20b | PASS | 3 proposals checked |
+| Bakery | simulate | groq / openai/gpt-oss-20b | PASS | ai plans checked |
+| Pottery studio | analyze | gemini / gemini-3.5-flash-lite | PASS | 5 claims checked |
+| Pottery studio | verify | gemini / gemini-3.5-flash-lite | PASS | 5 quotes checked |
+| Pottery studio | reply | gemini / gemini-3.5-flash-lite | PASS | 2 proposals checked |
+| Pottery studio | simulate | groq / openai/gpt-oss-20b | PASS | ai plans checked |
 
-## Next steps
+Earlier runs in this session returned real-provider FAIL rows: one Gemini 503 high-demand response produced template plans during simulate, one Groq verifier returned `no` for the undecided shop claim, and one reply read omitted a second change. The runner printed the provider/model and exact failure for each row. These are real provider/model variability, not mocked results; rules/mocked tests are kept separate.
 
-1. Deploy both Vercel projects manually and record real URLs and health responses.
-2. Run the private-window checklist in [deployment.md](deployment.md), including one real provider configuration if credentials are available, and record the observed labels/notices separately from rules mode.
-3. If live provider credentials become available, capture response quality and failure behaviour without logging client text; do not extrapolate from mocked tests.
-4. If the original prompt/Issue ID mapping is supplied later, build an explicit traceability table against the existing tests and disclose any unmapped IDs.
+During remediation a real Bakery analyze run also exposed a code guard bug: "about us" in a page quote matched the hedge word "about", downgrading a stated page claim to open. The guard now treats "about" as hedging only for quantities ("about 5 pages") and is covered by a unit test.
+
+## Known limits and unverified items
+
+- No live Vercel deployment, live URL, custom domain or production environment-variable setup has been verified from this workspace.
+- No Lighthouse audit has been run.
+- Real-provider evaluation is local and variable; latest pass does not guarantee identical output on a later call.
+- Rules mode is limited sentence-level keyword extraction and is labelled as such, not AI parity.
+- The original tracker Issue IDs and `MASTER_FIX_PROMPT.md` referenced by earlier requests are unavailable here; traceability uses RC1-RC11 and repository evidence.
+- Pottery studio fixture wording is repository-inferred because the original wording was unavailable.
+- Browser storage is local to a browser profile; clearing site data or switching browsers loses projects unless exported.
